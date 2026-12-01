@@ -3,7 +3,7 @@
 // Main Application Entry Point
 // ===========================
 import * as THREE from 'three';
-import './i18n.js?v=2.10.329';
+import './i18n.js?v=2.10.333';
 
 // Import all modules
 import { DEBUG, CONFIG, IS_MOBILE, APP_VERSION } from './modules/utils.js';
@@ -632,7 +632,11 @@ class App {
  orbitsButton.classList.toggle('toggle-on', active);
  orbitsButton.setAttribute('aria-pressed', active.toString());
  const btnText = orbitsButton.querySelector('.btn-text');
- if (btnText) btnText.textContent = this._orbitModeLabel(mode);
+ const modeLabel = this._orbitModeLabel(mode);
+ if (btnText) btnText.textContent = modeLabel;
+ const orbitTooltip = `${t('tooltipOrbits')}: ${modeLabel}`;
+ orbitsButton.setAttribute('aria-label', orbitTooltip);
+ orbitsButton.setAttribute('data-tooltip', orbitTooltip);
  }
 
  applyOrbitMode(mode, { persist = true } = {}) {
@@ -1566,6 +1570,25 @@ class App {
  dropdown.addEventListener('change', () => {
  dropdown.dataset.pendingSearchValue = dropdown.value;
  }, true);
+
+ searchInput.addEventListener('keydown', (e) => {
+ if (e.key === 'Escape' && searchInput.value) {
+ e.preventDefault();
+ e.stopPropagation();
+ searchInput.value = '';
+ restoreDropdown();
+ return;
+ }
+
+ if (e.key === 'Enter' && searchInput.value) {
+ const firstResult = Array.from(dropdown.options).find(option => option.value);
+ e.preventDefault();
+ if (firstResult) {
+ dropdown.value = firstResult.value;
+ dropdown.dispatchEvent(new Event('change', { bubbles: true }));
+ }
+ }
+ });
  
  searchInput.addEventListener('input', (e) => {
  const query = e.target.value.toLowerCase().trim();
@@ -1596,14 +1619,6 @@ class App {
  dropdown.appendChild(opt);
  });
 
- searchInput.addEventListener('keydown', (e) => {
- if (e.key === 'Escape' && searchInput.value) {
- e.preventDefault();
- e.stopPropagation();
- searchInput.value = '';
- restoreDropdown();
- }
- });
  });
  
  // Clear search when dropdown is used

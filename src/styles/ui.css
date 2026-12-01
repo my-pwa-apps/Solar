@@ -267,8 +267,8 @@
     bottom: 80px;
     left: clamp(16px, 3vw, 24px);
     top: auto;
-    max-width: min(340px, calc(100vw - 48px));
-    max-height: 45vh;
+    max-width: min(300px, calc(100vw - 48px));
+    max-height: min(45vh, 360px);
     transition: all var(--transition);
     z-index: 95;
     font-size: 14px;
@@ -277,7 +277,7 @@
     flex-direction: column;
     border-radius: var(--radius-lg);
     border: 1px solid var(--glass-border);
-    background: var(--glass-bg-solid);
+    background: rgba(15, 15, 25, 0.78);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     box-shadow: var(--shadow-lg);

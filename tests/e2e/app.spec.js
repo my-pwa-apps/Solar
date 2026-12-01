@@ -149,6 +149,33 @@ test('Saturn rings remain in the equatorial plane and render in front of the glo
   expect(result.mismatchedPixels).toBeLessThan(5);
 });
 
+test('Neptune rings are separate faint bands at their observed relative radii', async ({ page }) => {
+  await openApp(page);
+  const rings = await page.evaluate(() => {
+    const neptune = window.app.solarSystemModule.planets.neptune;
+    return neptune.userData.rings.map((ring) => ({
+      name: ring.name,
+      innerRadiusRatio: ring.geometry.parameters.innerRadius / neptune.userData.radius,
+      outerRadiusRatio: ring.geometry.parameters.outerRadius / neptune.userData.radius,
+      opacity: ring.material.uniforms.ringOpacity.value
+    }));
+  });
+
+  expect(rings.map((ring) => ring.name)).toEqual([
+    'Galle Ring',
+    'Le Verrier Ring',
+    'Lassell Ring',
+    'Arago Ring',
+    'Adams Ring'
+  ]);
+  const relativeRadii = rings.map((ring) => (ring.innerRadiusRatio + ring.outerRadiusRatio) / 2);
+  const expectedRadii = [42000, 53200, 55200, 57200, 62933].map((radiusKm) => radiusKm / 24622);
+  relativeRadii.forEach((radius, index) => expect(radius).toBeCloseTo(expectedRadii[index], 2));
+  expect(rings.every((ring) =>
+    ring.outerRadiusRatio - ring.innerRadiusRatio < 0.17 && ring.opacity < 0.15
+  )).toBe(true);
+});
+
 test('chase follows moving targets, preserves camera input, and reset cancels fly-in', async ({ page }) => {
   await openApp(page);
   const result = await page.evaluate(async () => {
@@ -1657,6 +1684,7 @@ test('makes constellation stars informative and includes other object classes in
 test('keeps core navigation and controls working', async ({ page }) => {
   const diagnostics = collectDiagnostics(page);
   await openApp(page);
+  await page.evaluate(() => window.app.sceneManager.renderer.setAnimationLoop(null));
 
   await page.locator('#object-dropdown').selectOption('earth');
   await expect(page.locator('#info-panel')).not.toHaveClass(/hidden/);
@@ -1664,10 +1692,15 @@ test('keeps core navigation and controls working', async ({ page }) => {
 
   await page.locator('#nav-search').fill('jupiter');
   await expect(page.locator('#object-dropdown option')).toHaveCount(3);
-  await page.locator('#object-dropdown').selectOption('jupiter');
+  await page.locator('#nav-search').press('Enter');
   await expect(page.locator('#object-name')).toHaveText('Jupiter');
   await expect(page.locator('#nav-search')).toHaveValue('');
   await expect.poll(() => page.locator('#object-dropdown option[value]').evaluateAll((options) => options.filter((option) => option.value).length)).toBeGreaterThan(70);
+
+  await page.locator('#nav-search').fill('no-such-object-123');
+  await page.locator('#nav-search').press('Enter');
+  await expect(page.locator('#object-name')).toHaveText('Jupiter');
+  await expect(page.locator('#object-dropdown')).toHaveValue('');
 
   const constellations = page.locator('#toggle-constellations');
   await expect(constellations).toHaveAttribute('aria-pressed', 'false');
@@ -1681,6 +1714,13 @@ test('keeps core navigation and controls working', async ({ page }) => {
 
   const scale = page.locator('#toggle-scale');
   await expect(scale).toHaveAttribute('aria-pressed', 'false');
+  const orbits = page.locator('#toggle-orbits');
+  await page.evaluate(() => window.app.applyOrbitMode('planets'));
+  await expect(orbits).toHaveAttribute('aria-label', /Planets/);
+  await expect(orbits).toHaveAttribute('data-tooltip', /Planets/);
+  await orbits.click();
+  await expect(orbits).toHaveAttribute('aria-label', /Dwarf Planets/);
+  await expect.poll(() => page.evaluate(() => window.app.solarSystemModule.orbitMode)).toBe('dwarfs');
   // Select 'planets' orbit mode and verify toggling scale preserves planet-only orbits
   await page.evaluate(() => window.app.applyOrbitMode('planets'));
   await scale.click();

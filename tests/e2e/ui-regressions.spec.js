@@ -15,6 +15,8 @@ async function setupPage(page) {
     </head>
     <body>
       <button id="outside">Outside</button>
+      <main id="canvas-container" tabindex="-1"></main>
+      <aside id="info-panel" class="hidden" aria-hidden="true" inert><button>Close</button></aside>
       <span id="speed-mode-label"></span><small id="speed-timing-label" data-i18n="educationalMotion"></small>
       <div id="settings-modal" class="hidden">
         <button id="settings-close-btn">Close</button>
@@ -74,6 +76,24 @@ test('modal tab order excludes hidden controls and restores nested focus', async
   await expect(page.locator('#language-selector')).toBeFocused();
   await page.evaluate(() => window.testUI.closeSettingsModal());
   await expect(page.locator('#outside')).toBeFocused();
+});
+
+test('closing the focused info panel restores focus before hiding it', async ({ page }) => {
+  await setupPage(page);
+  await page.evaluate(async () => {
+    const { UIManager } = await import('/src/modules/UIManager.js');
+    window.testUI = new UIManager();
+    const panel = document.querySelector('#info-panel');
+    panel.inert = false;
+    panel.classList.remove('hidden');
+    panel.setAttribute('aria-hidden', 'false');
+    panel.querySelector('button').focus();
+    window.testUI.closeInfoPanel();
+  });
+
+  await expect(page.locator('#canvas-container')).toBeFocused();
+  await expect(page.locator('#info-panel')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('#info-panel')).toHaveJSProperty('inert', true);
 });
 
 test('onboarding traps focus as its buttons change and restores focus on close', async ({ page }) => {

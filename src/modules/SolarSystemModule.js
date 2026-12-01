@@ -3075,25 +3075,26 @@ export class SolarSystemModule {
  // Add rings for gas giants with realistic appearance
  if (config.rings) {
  // Ring radii vary by planet based on real proportions
- let ringInnerFactor = 1.3, ringOuterFactor = 2.2;
- if (config.id === 'uranus') { ringInnerFactor = 1.6; ringOuterFactor = 2.0; }
- else if (config.id === 'neptune') { ringInnerFactor = 1.7; ringOuterFactor = 2.5; }
- const innerR = config.radius * ringInnerFactor;
- const outerR = config.radius * ringOuterFactor;
- const ringGeometry = new THREE.RingGeometry(innerR, outerR, 128);
+ const isNeptune = config.id === 'neptune';
+ let innerR = config.radius * 1.3;
+ let outerR = config.radius * 2.2;
+ if (config.id === 'uranus') { innerR = config.radius * 1.6; outerR = config.radius * 2.0; }
+ const ringGeometry = isNeptune ? null : new THREE.RingGeometry(innerR, outerR, 128);
 
  // Three.js RingGeometry UVs are wrong for radial ring textures — remap them.
  // The ring texture (saturn_ring_alpha.webp) is a horizontal 1-D strip where
  // left edge = inner ring, right edge = outer ring. We need U to represent how
  // far a vertex is between inner and outer radius, and V to be the angle.
- const pos = ringGeometry.attributes.position;
- const uv = ringGeometry.attributes.uv;
- for (let i = 0; i < pos.count; i++) {
- const x = pos.getX(i), y = pos.getY(i);
- const r = Math.sqrt(x * x + y * y);
- uv.setXY(i, (r - innerR) / (outerR - innerR), 0.5);
+ if (ringGeometry) {
+  const pos = ringGeometry.attributes.position;
+  const uv = ringGeometry.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+   const x = pos.getX(i), y = pos.getY(i);
+   const r = Math.sqrt(x * x + y * y);
+   uv.setXY(i, (r - innerR) / (outerR - innerR), 0.5);
+  }
+  uv.needsUpdate = true;
  }
- uv.needsUpdate = true;
  
  // Create realistic ring material with color variation
  let ringColor = 0x888888;
@@ -3110,10 +3111,9 @@ export class SolarSystemModule {
  // Uranus: 13 narrow dark rings — real but nearly invisible; dark charcoal colour
  ringColor = 0x444444;
  ringOpacity = 0.07;
- } else if (config.id === 'neptune') {
- // Neptune: 5 faint dust arcs — extremely tenuous; deep dark blue-grey
- ringColor = 0x334455;
- ringOpacity = 0.05;
+ } else if (isNeptune) {
+ ringColor = 0x59616a;
+ ringOpacity = 0.1;
  }
  
  // For Saturn, try to load a real ring texture with transparency
@@ -3182,12 +3182,41 @@ export class SolarSystemModule {
  transparent: true,
  depthWrite: false
  });
- const rings = new THREE.Mesh(ringGeometry, ringMaterial);
- rings.rotation.x = Math.PI / 2;
- rings.castShadow = false; // Rings don't cast meaningful shadows at solar system scale
- rings.receiveShadow = true; // But can receive shadows from moons
- planet.add(rings);
- planet.userData.rings.push(rings);
+ if (isNeptune) {
+  const neptuneRadiusKm = 24622;
+  const neptuneRingData = [
+   { name: 'Galle', radiusKm: 42000, widthKm: 2000, opacity: 0.08 },
+   { name: 'Le Verrier', radiusKm: 53200, widthKm: 100, opacity: 0.12 },
+   { name: 'Lassell', radiusKm: 55200, widthKm: 4000, opacity: 0.045 },
+   { name: 'Arago', radiusKm: 57200, widthKm: 100, opacity: 0.1 },
+   { name: 'Adams', radiusKm: 62933, widthKm: 15, opacity: 0.14 }
+  ];
+  for (const ringData of neptuneRingData) {
+   const halfWidthRatio = ringData.widthKm / (2 * neptuneRadiusKm);
+   const radiusRatio = ringData.radiusKm / neptuneRadiusKm;
+   const geometry = new THREE.RingGeometry(
+    config.radius * (radiusRatio - halfWidthRatio),
+    config.radius * (radiusRatio + halfWidthRatio),
+    128
+   );
+   const material = planet.userData.rings.length === 0 ? ringMaterial : ringMaterial.clone();
+   material.uniforms.ringOpacity.value = ringData.opacity;
+   const ring = new THREE.Mesh(geometry, material);
+   ring.name = `${ringData.name} Ring`;
+   ring.rotation.x = Math.PI / 2;
+   ring.castShadow = false;
+   ring.receiveShadow = true;
+   planet.add(ring);
+   planet.userData.rings.push(ring);
+  }
+ } else {
+  const rings = new THREE.Mesh(ringGeometry, ringMaterial);
+  rings.rotation.x = Math.PI / 2;
+  rings.castShadow = false; // Rings don't cast meaningful shadows at solar system scale
+  rings.receiveShadow = true; // But can receive shadows from moons
+  planet.add(rings);
+  planet.userData.rings.push(rings);
+ }
  }
 
  if (config.minorRings) {
@@ -11517,14 +11546,17 @@ let actualRadius;
  canvas.height = 64;
  const ctx = canvas.getContext('2d');
  
- ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+ ctx.fillStyle = 'rgba(0, 0, 0, 0.84)';
  ctx.beginPath();
  if (ctx.roundRect) ctx.roundRect(2, 2, 508, 60, 7);
  else ctx.rect(2, 2, 508, 60);
  ctx.fill();
+ ctx.strokeStyle = 'rgba(120, 190, 255, 0.65)';
+ ctx.lineWidth = 2;
+ ctx.stroke();
  
  ctx.fillStyle = 'white';
- ctx.font = 'bold 26px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+ ctx.font = 'bold 28px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
  ctx.textAlign = 'center';
  ctx.textBaseline = 'middle';
  ctx.fillText(labelText, 256, 32);
@@ -11547,7 +11579,7 @@ let actualRadius;
  // Constellations/galaxies/nebulae are at ~10,000 units — need much larger labels
  h = Math.min(Math.max(r * 0.3, 50), 200);
  } else {
- h = Math.min(Math.max(r * 0.6, 0.3), 6);
+ h = Math.min(Math.max(r * 0.7, 0.5), 7);
  }
  sprite.scale.set(h * 4.5, h, 1);
  sprite.position.set(0, r * 1.5 + h * 0.5, 0);

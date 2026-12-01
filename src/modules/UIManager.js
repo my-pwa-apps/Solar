@@ -105,6 +105,7 @@ export class UIManager {
  if (this.elements.infoPanel) {
  this.elements.infoPanel.classList.remove('hidden');
  this.elements.infoPanel.setAttribute('aria-hidden', 'false');
+ this.elements.infoPanel.inert = false;
  if (panelManager.manuallyDraggedPanels.has(this.elements.infoPanel.id)) {
  panelManager.resetPanelPosition(this.elements.infoPanel);
  }
@@ -170,8 +171,12 @@ export class UIManager {
  closeInfoPanel() {
  this.infoObject = null;
  if (this.elements.infoPanel) {
+ if (this.elements.infoPanel.contains(document.activeElement)) {
+  document.getElementById('canvas-container')?.focus({ preventScroll: true });
+ }
  this.elements.infoPanel.classList.add('hidden');
  this.elements.infoPanel.setAttribute('aria-hidden', 'true');
+ this.elements.infoPanel.inert = true;
  }
  }
 
