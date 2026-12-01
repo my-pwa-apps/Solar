@@ -3,7 +3,7 @@
 // Main Application Entry Point
 // ===========================
 import * as THREE from 'three';
-import './i18n.js?v=2.10.327';
+import './i18n.js?v=2.10.329';
 
 // Import all modules
 import { DEBUG, CONFIG, IS_MOBILE, APP_VERSION } from './modules/utils.js';
@@ -368,6 +368,7 @@ class App {
  const effectiveSpeed = this.isTimeReversed ? -this.timeSpeed : this.timeSpeed;
  this.solarSystemModule.update(deltaTime, effectiveSpeed,
  this.sceneManager.camera, this.sceneManager.controls);
+ this.sceneManager.updateVRFocusTracking();
  this.updateSimulationDate();
  }
 

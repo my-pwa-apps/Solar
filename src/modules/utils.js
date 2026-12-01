@@ -15,7 +15,7 @@ export const DEBUG = {
 };
 
 // Mobile & Performance Detection
-export const IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+export const IS_MOBILE = /iPhone|iPad|iPod|Android|Quest\s?\d|OculusBrowser|Meta Quest/i.test(navigator.userAgent)
  || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 export const IS_LOW_POWER = navigator.hardwareConcurrency < 4;
 export const QUALITY_PRESET = (IS_MOBILE || IS_LOW_POWER) ? 'low' : 'high';
@@ -29,7 +29,7 @@ export function prefersReducedMotion() {
 }
 
 /** App version — single source of truth for SW and texture cache invalidation. */
-export const APP_VERSION = '2.10.327';
+export const APP_VERSION = '2.10.329';
 export const MAX_SIMULATION_SPEED = 525960;
 
 export const CONFIG = {

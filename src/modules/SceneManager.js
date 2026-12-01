@@ -93,9 +93,14 @@ export class SceneManager {
  this._vrTargetPos = new THREE.Vector3(); // For zoomToObject / teleportVRToObject
  this._vrDirScratch = new THREE.Vector3(); // For zoomToObject / teleportVRToObject
  this._vrPosScratch = new THREE.Vector3(); // For zoomToObject / teleportVRToObject
+ this._vrTrackedObjectPosition = new THREE.Vector3();
+ this._vrTrackedObjectLastPosition = new THREE.Vector3();
+ this._vrTrackingDelta = new THREE.Vector3();
+ this._vrTrackedObject = null;
  this._vrNearCheckPos = new THREE.Vector3(); // For dynamic VR near-plane adjustment
  this._vrLaserFrame = 0; // For throttling expensive laser raycasts
  this._vrIntersections = []; // Reused raycast results buffer (avoids per-frame array alloc)
+ this._vrPickTargets = []; // Reused filtered raycast targets for large pick lists
  this._vrReticle = null; // Teleport aim reticle — created in setupVR, positioned in updateLaserPointers
  this._vrReticleCameraPosition = new THREE.Vector3();
  this._vrWarpEffect = null; // Warp streak LineSegments — created lazily on first warp activate
@@ -420,6 +425,7 @@ export class SceneManager {
 
  // Controller grip for models
  const controllerGrip = this.renderer.xr.getControllerGrip(i);
+ controllerGrip.add(this.controllerModelFactory.createControllerModel(controllerGrip));
 
  // Laser beam
  const laser = new THREE.Mesh(laserGeo, laserMat.clone()); // clone so each ctrl has own colour state
@@ -581,7 +587,7 @@ export class SceneManager {
  // Without logarithmicDepthBuffer on mobile/Quest, widen the near plane
         // significantly to improve depth precision for the compressed educational scale.
         // This prevents Z-fighting on large distant geometries like Saturn's rings.
-        this.camera.near = 10.0;
+        this.camera.near = 0.1;
 
  if (DEBUG.enabled || DEBUG.VR) console.log(`[XR] Dolly at (${this.dolly.position.x}, ${this.dolly.position.y}, ${this.dolly.position.z}), camera near=${this.camera.near}, far=${this.camera.far}`);
  if (DEBUG.enabled || DEBUG.VR) console.log(`[XR] Scene children: ${this.scene.children.length}`);
@@ -615,7 +621,14 @@ export class SceneManager {
  // produces fresh diagnostics in the console.
 
  // Hide VR UI panel initially — user opens it with X button
- if (this.vrUIPanel) this.vrUIPanel.visible = false;
+ if (this.vrUIPanel) {
+ this.vrNavState.currentPage = 'controls';
+ this.vrUIPanel.visible = true;
+ this._positionMenuAtEyeLevel();
+ this._setLasersVisible(true);
+ }
+ this._vrTrackedObject = null;
+ this._vrLaserFrame = 0;
 
  } catch (error) {
  console.error('[XR] ERROR in sessionstart handler:', error, error.stack);
@@ -646,6 +659,7 @@ export class SceneManager {
  // Restore desktop near value
  this.camera.near = CONFIG.CAMERA.near;
  this.camera.updateProjectionMatrix();
+ this._vrTrackedObject = null;
  
  this.scene.background = new THREE.Color(0x000011); // Restore original space background
  // Hide VR UI panel
@@ -659,6 +673,7 @@ export class SceneManager {
  this._vrRadialPressElapsed = 0;
  this._vrRadialPressFrames = 0;
  this._vrMovementLastTime = null;
+ this._vrTrackedObject = null;
  });
  } catch (error) {
  if (DEBUG && DEBUG.enabled) console.warn('WebXR not supported:', error);
@@ -865,7 +880,7 @@ this.camera.near = 10.0;
  }
 
  getVRNavCatalog() {
- return [
+ const catalog = [
  { id: 'solar', label: `☀️ ${this._tVR('vrSolar', 'Solar')}`, items: [
  { id: 'sun', label: `☀️ ${this._vrTargetLabel('sun','Sun')}` },
  { id: 'mercury', label: `☿ ${this._vrTargetLabel('mercury','Mercury')}` },
@@ -964,6 +979,29 @@ this.camera.near = 10.0;
  { id: 'constellation-pisces', label: this._vrTargetLabel('constellation-pisces','Pisces') }
  ]}
  ];
+
+ const categoryByType = (object) => {
+ const data = object?.userData || {};
+ if (data.type === 'moon' || data.parentPlanet) return 'moons';
+ if (data.type === 'DwarfPlanet') return 'dwarf';
+ if (data.isComet || data.type === 'comet') return 'comets';
+ if (data.isSpacecraft || ['satellite', 'probe', 'observatory', 'orbiter'].includes(data.type)) return 'craft';
+ if (data.type === 'constellation' || data.isConstellationStar) return 'constellations';
+ if (['nebula', 'galaxy', 'milkyWay'].includes(data.type)) return 'deepsky';
+ return 'solar';
+ };
+ const knownTargets = new Set(catalog.flatMap(category => category.items.map(item => item.id)));
+ const options = document.querySelectorAll('#object-dropdown option[value]');
+ for (const option of options) {
+ const id = option.value;
+ if (!id || knownTargets.has(id)) continue;
+ const object = window.app?.findObjectByNavigationValue?.(id);
+ if (!object) continue;
+ const category = catalog.find(item => item.id === categoryByType(object));
+ category?.items.push({ id, label: this._vrTargetLabel(object.userData?.id || id, option.textContent.trim()) });
+ knownTargets.add(id);
+ }
+ return catalog;
  }
 
 
@@ -1640,10 +1678,18 @@ this.camera.near = 10.0;
  font: 'bold 16px Arial'
  });
 
+ const orbitalPeriodDays = info.orbitalPeriodDays;
+ const periodValue = orbitalPeriodDays != null
+  ? orbitalPeriodDays >= 365.25
+   ? `${(orbitalPeriodDays / 365.25).toFixed(orbitalPeriodDays >= 3652.5 ? 0 : 1)} ${this._tVR('years','years')}`
+   : `${Number(orbitalPeriodDays.toFixed(orbitalPeriodDays < 10 ? 2 : 1))} ${this._tVR('days','days')}`
+  : info.rotationPeriodHours != null
+   ? `${Number(info.rotationPeriodHours.toFixed(1))} ${this._tVR('hours','hours')}`
+   : '—';
  const stats = [
- { label: this._tVR('distance','Distance'), value: info.distance != null ? (info.distance.toFixed ? info.distance.toFixed(2) + ' AU' : info.distance + ' AU') : '—' },
- { label: this._tVR('vrDiameter','Diameter'), value: info.size != null ? (info.size.toFixed ? Math.round(info.size).toLocaleString() + ' km' : info.size + ' km') : '—' },
- { label: this._tVR('vrPeriod','Period'), value: info.orbitalPeriod != null ? (info.orbitalPeriod < 5 ? info.orbitalPeriod.toFixed(2) + ' yrs' : Math.round(info.orbitalPeriod) + ' yrs') : (info.rotationPeriod != null ? info.rotationPeriod.toFixed(1) + ' hrs rot' : '—') }
+ { label: this._tVR('distance','Distance'), value: info.distance ?? '—' },
+ { label: this._tVR('vrDiameter','Diameter'), value: info.size ?? '—' },
+ { label: this._tVR('vrPeriod','Period'), value: periodValue }
  ];
  const statW = 188;
  stats.forEach((stat, idx) => {
@@ -1676,7 +1722,10 @@ this.camera.near = 10.0;
  highlight: 'rgba(255,255,255,0.07)'
  });
  sectionTitle(this._tVR('vrFieldNotes','FIELD NOTES'), BODY_X + 22, descY + 16, BODY_W - 44, ts.accent, this._tVR('vrFieldNotesSubtitle','A concise description of the selected target.'));
- wrapText(info.description || this._tVR('vrNoDescription','No description available.'), BODY_X + 24, descY + 62, BODY_W - 48, 28, Math.max(4, Math.floor((descH - 78) / 28)), 'rgba(169,205,222,0.86)', '21px Arial');
+ const fieldNotes = [info.description, info.funFact && `💡 ${info.funFact}`]
+  .filter(Boolean)
+  .join('\n\n') || this._tVR('vrNoDescription','No description available.');
+ wrapText(fieldNotes, BODY_X + 24, descY + 62, BODY_W - 48, 28, Math.max(4, Math.floor((descH - 78) / 28)), 'rgba(169,205,222,0.86)', '21px Arial');
  }
  else {
  panel(BODY_X, BODY_Y, BODY_W, BODY_BOTTOM - BODY_Y, {
@@ -2074,12 +2123,19 @@ this.camera.near = 10.0;
 
  const ud = object.userData || {};
  const targetPos = this._vrTargetPos;
+ const isConstellation = ud.type === 'constellation' && ud.centerPosition;
+ if (isConstellation) {
+ targetPos.set(ud.centerPosition.x, ud.centerPosition.y, ud.centerPosition.z);
+ } else {
  object.getWorldPosition(targetPos);
+ }
 
  // Mirror the distance logic from SolarSystemModule.focusOnObject
  const radius = ud.radius || ud.actualSize || 1;
  let distance;
- if (ud.type === 'constellation' || ud.type === 'galaxy' || ud.type === 'nebula') {
+ if (ud.type === 'constellation') {
+ distance = 0;
+ } else if (ud.type === 'galaxy' || ud.type === 'nebula') {
  distance = (ud.radius || 500) * 3;
  } else if (ud.isSpacecraft && ud.orbitPlanet) {
  distance = Math.max(radius * 8, 0.5);
@@ -2114,10 +2170,13 @@ this.camera.near = 10.0;
  }
 
  // Position dolly behind/slightly above the object
+ const tangentX = -approachDir.z;
+ const tangentZ = approachDir.x;
+ const sideOffset = isConstellation ? 200 : distance * 0.55;
  const newDollyPos = this._vrPosScratch.set(
- targetPos.x + approachDir.x * distance,
- targetPos.y + distance * 0.3,
- targetPos.z + approachDir.z * distance
+ isConstellation ? 0 : targetPos.x - approachDir.x * distance + tangentX * sideOffset,
+ isConstellation ? 0 : targetPos.y + distance * 0.3,
+ isConstellation ? Math.min(200, CONFIG.CAMERA.startPos.z) : targetPos.z - approachDir.z * distance + tangentZ * sideOffset
  );
 
  // Rotate dolly so the user faces the object.
@@ -2133,13 +2192,41 @@ this.camera.near = 10.0;
  this.dolly.updateMatrixWorld(true);
 
  // Adjust near clip plane for small objects in VR (prevents "donut" clipping)
- const nearForVR = Math.min(10.0, Math.max(radius * 0.5, 0.01));
+ const nearForVR = Math.min(0.1, Math.max(radius * 0.02, 0.01));
  this.camera.near = nearForVR;
  this.camera.updateProjectionMatrix();
+ this._vrTrackedObject = isConstellation || ud.type === 'galaxy' || ud.type === 'nebula'
+  || ud.type === 'milkyWay' ? null : object;
+ if (this._vrTrackedObject) {
+ this._vrTrackedObjectLastPosition.copy(targetPos);
+ }
+
+ if (isConstellation) {
+ const dx = targetPos.x - this.dolly.position.x;
+ const dz = targetPos.z - this.dolly.position.z;
+ const horizontal = Math.hypot(dx, dz);
+ const pitch = Math.atan2(targetPos.y - this.dolly.position.y, horizontal);
+ const yaw = Math.atan2(-dx, -dz);
+ this.dolly.rotation.set(pitch, yaw, 0, 'YXZ');
+ this.dolly.updateMatrixWorld(true);
+ const module = window.app?.solarSystemModule;
+ if (module && !module.constellationsVisible) module.toggleConstellations(true);
+ module?.highlightConstellation(object);
+ }
 
  const name = ud.name || object.name || 'object';
  if (DEBUG.VR) {
  console.log(`[VR] Teleported to "${name}" — dolly (${newDollyPos.x.toFixed(1)}, ${newDollyPos.y.toFixed(1)}, ${newDollyPos.z.toFixed(1)}), dist=${distance.toFixed(1)}, near=${nearForVR.toFixed(3)}, facing ${(facing * 180 / Math.PI).toFixed(1)}°`);
+ }
+ }
+
+ updateVRFocusTracking() {
+ if (!this.renderer.xr.isPresenting || !this._vrTrackedObject) return;
+ this._vrTrackedObject.getWorldPosition(this._vrTrackedObjectPosition);
+ this._vrTrackingDelta.subVectors(this._vrTrackedObjectPosition, this._vrTrackedObjectLastPosition);
+ if (this._vrTrackingDelta.lengthSq() > 0) {
+ this.dolly.position.add(this._vrTrackingDelta);
+ this._vrTrackedObjectLastPosition.copy(this._vrTrackedObjectPosition);
  }
  }
 
@@ -2280,12 +2367,9 @@ this.camera.near = 10.0;
  */
  _billboardVRPanel() {
  if (!this.vrUIPanel) return;
- // Get camera world position (correct even after dolly has been moved/rotated)
- this.camera.getWorldPosition(this._vrBillboardPos);
- this.vrUIPanel.lookAt(this._vrBillboardPos);
- // Strip pitch/roll so panel stays perfectly vertical (yaw only)
- const yRot = this.vrUIPanel.rotation.y;
- this.vrUIPanel.rotation.set(0, yRot, 0);
+ const dx = this.camera.position.x - this.vrUIPanel.position.x;
+ const dz = this.camera.position.z - this.vrUIPanel.position.z;
+ this.vrUIPanel.rotation.set(0, Math.atan2(dx, dz), 0);
  }
 
  // ═══════════════════════════════════════════════════════════
@@ -2434,7 +2518,7 @@ this.camera.near = 10.0;
  const curCat  = catalog.find(c => c.id === ns.currentCategory) || catalog[0];
  const total   = curCat?.items?.length || 0;
  const PER     = 16;
- if (dir === 'next') ns.scrollOffset = Math.min(ns.scrollOffset + PER, Math.max(0, total - PER));
+ if (dir === 'next') ns.scrollOffset = Math.min(ns.scrollOffset + PER, Math.max(0, total - 1));
  else                ns.scrollOffset = Math.max(0, ns.scrollOffset - PER);
  }
  scheduleRefresh(); return;
@@ -2560,6 +2644,7 @@ this.camera.near = 10.0;
  scheduleRefresh(); break;
 
  case 'reset':
+ this._vrTrackedObject = null;
  if (this.renderer.xr.isPresenting) {
  // In VR camera.position is owned by the HMD — move the dolly back to
  // the VR spawn point instead
@@ -2660,10 +2745,11 @@ this.camera.near = 10.0;
  return;
  }
 
+ const laserFrame = this._vrLaserFrame++;
  // Keep full-rate raycasts while VR panel is open for responsive UI interaction;
  // otherwise raycast every other frame to reduce CPU/GC pressure on Quest/mobile.
  const uiOpen = !!(this.vrUIPanel && this.vrUIPanel.visible);
- const shouldRaycastThisFrame = uiOpen || ((this._vrLaserFrame++ & 1) === 0);
+ const shouldRaycastThisFrame = uiOpen || ((laserFrame & 1) === 0);
 
  // Detect sprint (trigger held on any controller)
  let sprintActive = false;
@@ -2708,9 +2794,16 @@ this.camera.near = 10.0;
  // Further narrow by distance: objects farther than 3000 units can't be usefully selected in VR
  const dollyPos = this.dolly ? this.dolly.position : this.camera.position;
  const MAX_PICK_DSQ = 3000 * 3000;
- const pickTargets = allPick.length > 80
- ? allPick.filter(o => o.visible && (o.position.distanceToSquared(dollyPos) < MAX_PICK_DSQ))
- : allPick;
+ let pickTargets = allPick;
+ if (allPick.length > 80) {
+ this._vrPickTargets.length = 0;
+ for (const object of allPick) {
+ if (object.visible && object.position.distanceToSquared(dollyPos) < MAX_PICK_DSQ) {
+ this._vrPickTargets.push(object);
+ }
+ }
+ pickTargets = this._vrPickTargets;
+ }
  this._vrRaycaster.intersectObjects(pickTargets, true, this._vrIntersections);
  hasHit = this._vrIntersections.length > 0;
  visualDist = hasHit ? Math.min(this._vrIntersections[0].distance, LASER_DEFAULT_LENGTH) : LASER_DEFAULT_LENGTH;

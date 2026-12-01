@@ -10711,6 +10711,14 @@ createHyperrealisticHubble(satData) {
  type: translatedType,
  distance: distanceText,
  size: localizedSize(userData),
+  orbitalPeriodDays: userData.orbitalPeriodDays
+   ?? userData.orbitalPeriod
+   ?? this.ASTRONOMICAL_DATA[(userData.id || userData.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')]?.orbitalPeriod
+   ?? this.SCIENTIFIC_MOON_ORBITAL_PERIODS[(userData.id || userData.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')]
+   ?? this.SCIENTIFIC_ORBITAL_PERIODS[(userData.id || userData.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')],
+  rotationPeriodHours: userData.rotationPeriod
+   ?? userData.realRotationPeriod
+   ?? this.ASTRONOMICAL_DATA[(userData.id || userData.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')]?.rotationPeriod,
  description: description,
  funFact: ''
  };
