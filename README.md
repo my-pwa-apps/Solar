@@ -217,10 +217,12 @@ an interrupted update.
 - **Left Stick:** Move forward/back/strafe
 - **Right Stick:** Turn left/right, move up/down
 - **Trigger:** Sprint mode
+- Movement and grip-panning slow automatically near planets, moons, and spacecraft for finer control.
 - **X Button (left controller):** Toggle VR menu
 - **Left Grip:** Grab and rotate the scene
 - **Right Grip:** Drag the VR menu panel
 - **Point + Trigger:** Select objects
+- Use the menu's Controls, Navigation, and Info tabs to change settings, jump to destinations, and read object details. Long field notes have Previous/Next buttons.
 
 ### Mobile
 - **Touch Drag:** Rotate view

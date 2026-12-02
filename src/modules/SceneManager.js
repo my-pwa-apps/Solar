@@ -110,6 +110,9 @@ export class SceneManager {
  this._vrTrackingDelta = new THREE.Vector3();
  this._vrTrackedObject = null;
  this._vrNearCheckPos = new THREE.Vector3(); // For dynamic VR near-plane adjustment
+ this._vrMovementObjectPos = new THREE.Vector3();
+ this._vrMovementObjectScale = new THREE.Vector3();
+ this._vrMovementScale = 1;
  this._vrLaserFrame = 0; // For throttling expensive laser raycasts
  this._vrIntersections = []; // Reused raycast results buffer (avoids per-frame array alloc)
  this._vrPickTargets = []; // Reused filtered raycast targets for large pick lists
@@ -822,7 +825,8 @@ this.camera.near = 10.0;
  currentPage: 'controls',   // 'controls' | 'navigate' | 'info'
  currentCategory: 'solar',
  scrollOffset: 0,
- itemsPerPage: 16
+ itemsPerPage: 16,
+ notesPage: 0
  };
  this.vrLastObjectInfo = null;
 
@@ -1021,6 +1025,51 @@ this.camera.near = 10.0;
  return catalog;
  }
 
+ _wrapVRText(ctx, text, maxWidth) {
+ const lines = [];
+ for (const paragraph of String(text ?? '').split(/\r?\n/)) {
+ let line = '';
+ const words = paragraph.trim().split(/\s+/).filter(Boolean);
+ if (!words.length) {
+ lines.push('');
+ continue;
+ }
+ for (const word of words) {
+ const candidate = line ? `${line} ${word}` : word;
+ if (ctx.measureText(candidate).width <= maxWidth) {
+ line = candidate;
+ continue;
+ }
+ if (line) lines.push(line);
+ line = '';
+ for (const char of Array.from(word)) {
+ if (line && ctx.measureText(line + char).width > maxWidth) {
+ lines.push(line);
+ line = '';
+ }
+ line += char;
+ }
+ }
+ if (line) lines.push(line);
+ }
+ return lines;
+ }
+
+ _findVRButtonAt(x, y) {
+ let nearest = null;
+ let nearestDistance = Infinity;
+ for (const button of this.vrButtons) {
+ if (x < button.x || x > button.x + button.w) continue;
+ const distance = y < button.y ? button.y - y : Math.max(0, y - button.y - button.h);
+ const expansion = Math.max(0, (80 - button.h) / 2);
+ if (distance <= expansion && distance < nearestDistance) {
+ nearest = button;
+ nearestDistance = distance;
+ }
+ }
+ return nearest;
+ }
+
 
  drawVRMenu() {
  if (!this.vrUIContext || !this.vrUICanvas) return;
@@ -1076,6 +1125,27 @@ this.camera.near = 10.0;
  ctx.roundRect(x, y, w, h, r);
  };
 
+ const fittedText = (text, x, y, maxWidth, maxLines, size, minSize, bold = false) => {
+ let lines;
+ let fontSize = size;
+ do {
+ ctx.font = `${bold ? 'bold ' : ''}${fontSize}px Arial`;
+ lines = this._wrapVRText(ctx, text, maxWidth);
+ if (lines.length <= maxLines) break;
+ fontSize--;
+ } while (fontSize >= minSize);
+ if (fontSize < minSize) fontSize = minSize;
+ ctx.font = `${bold ? 'bold ' : ''}${fontSize}px Arial`;
+ if (lines.length > maxLines) {
+ lines = lines.slice(0, maxLines);
+ let last = lines[maxLines - 1];
+ while (last && ctx.measureText(last + '…').width > maxWidth) last = Array.from(last).slice(0, -1).join('');
+ lines[maxLines - 1] = last + '…';
+ }
+ const lineHeight = fontSize * 1.15;
+ lines.forEach((line, index) => ctx.fillText(line, x, y + (index - (lines.length - 1) / 2) * lineHeight));
+ };
+
  const panel = (x, y, w, h, opts = {}) => {
  const radius = opts.radius ?? 24;
  const top = opts.top || 'rgba(14,22,34,0.94)';
@@ -1120,14 +1190,12 @@ this.camera.near = 10.0;
  ctx.fillStyle = 'rgba(255,255,255,0.05)';
  ctx.fillRect(x + 12, y + 15, w - 12, 1);
  ctx.fillStyle = '#E8F4FF';
- ctx.font = 'bold 18px Arial';
  ctx.textAlign = 'left';
- ctx.textBaseline = 'top';
- ctx.fillText(text, x + 14, y);
+ ctx.textBaseline = 'middle';
+ fittedText(text, x + 14, y + 10, w - 16, 1, 18, 15, true);
  if (subtext) {
  ctx.fillStyle = 'rgba(137,173,207,0.72)';
- ctx.font = '15px Arial';
- ctx.fillText(subtext, x + 14, y + 26, w - 16);
+ fittedText(subtext, x + 14, y + 33, w - 16, 1, 15, 13);
  }
  ctx.restore();
  };
@@ -1145,7 +1213,7 @@ this.camera.near = 10.0;
  ctx.font = 'bold 15px Arial';
  ctx.textAlign = 'center';
  ctx.textBaseline = 'middle';
- ctx.fillText(text, x + w / 2, y + 17, w - 16);
+ fittedText(text, x + w / 2, y + 17, w - 16, 1, 15, 13, true);
  ctx.restore();
  };
 
@@ -1162,7 +1230,7 @@ this.camera.near = 10.0;
  ctx.font = opts.font || 'bold 14px Arial';
  ctx.textAlign = 'center';
  ctx.textBaseline = 'middle';
- ctx.fillText(text, x + w / 2, y + 17, w - 12);
+ fittedText(text, x + w / 2, y + 17, w - 12, 1, parseInt(ctx.font.match(/\d+/)?.[0] || '14', 10), 12, true);
  ctx.restore();
  };
 
@@ -1212,41 +1280,17 @@ this.camera.near = 10.0;
  ctx.textAlign = opts.align === 'left' ? 'left' : 'center';
  ctx.textBaseline = 'middle';
  ctx.font = opts.font || 'bold 22px Arial';
+ const fontSize = parseInt(ctx.font.match(/\d+/)?.[0] || '22', 10);
  const tx = opts.align === 'left' ? x + 18 : x + w / 2;
- const ty = opts.meta ? y + h * 0.42 : y + h * 0.5;
- ctx.fillText(label, tx, ty, opts.align === 'left' ? w - 36 : w - 18);
+ const ty = opts.meta ? y + h * 0.37 : y + h * 0.5;
+ fittedText(label, tx, ty, opts.align === 'left' ? w - 36 : w - 18, opts.maxLines || (h >= 65 ? 2 : 1), fontSize, 15, true);
  if (opts.meta) {
  ctx.fillStyle = active ? 'rgba(255,255,255,0.76)' : 'rgba(142,175,205,0.78)';
- ctx.font = '15px Arial';
- ctx.fillText(opts.meta, tx, y + h * 0.72, opts.align === 'left' ? w - 36 : w - 18);
+ fittedText(opts.meta, tx, y + h * 0.78, opts.align === 'left' ? w - 36 : w - 18, 1, 15, 13);
  }
  ctx.restore();
 
  if (action) this.vrButtons.push({ x, y, w, h, label, action });
- };
-
- const wrapText = (text, x, y, maxW, lineH, maxLines, color = '#9BC3E2', font = '20px Arial') => {
- ctx.save();
- ctx.fillStyle = color;
- ctx.font = font;
- ctx.textAlign = 'left';
- ctx.textBaseline = 'top';
- const words = String(text || '').split(' ');
- let line = '';
- let lineIndex = 0;
- for (let i = 0; i < words.length; i++) {
- const candidate = line ? line + ' ' + words[i] : words[i];
- if (ctx.measureText(candidate).width > maxW && line) {
- ctx.fillText(line, x, y + lineIndex * lineH, maxW);
- line = words[i];
- lineIndex++;
- if (lineIndex >= maxLines - 1) break;
- } else {
- line = candidate;
- }
- }
- if (line && lineIndex < maxLines) ctx.fillText(line, x, y + lineIndex * lineH, maxW);
- ctx.restore();
  };
 
  const typeStyle = (t) => {
@@ -1330,11 +1374,10 @@ this.camera.near = 10.0;
  ctx.textBaseline = 'top';
  ctx.fillText(this._tVR('vrBrand', 'SPACE VOYAGE / VR'), PAD + 30, PAD + 26);
  ctx.fillStyle = '#F4F7FB';
- ctx.font = 'bold 36px Arial';
- ctx.fillText(this._tVR('vrCommandDeck', 'Command Deck'), PAD + 30, PAD + 52);
+ ctx.textBaseline = 'middle';
+ fittedText(this._tVR('vrCommandDeck', 'Command Deck'), PAD + 30, PAD + 70, RAIL_W - 60, 1, 30, 20, true);
  ctx.fillStyle = 'rgba(157,183,212,0.76)';
- ctx.font = '18px Arial';
- ctx.fillText(this._tVR('vrCommandSubtitle', 'Fast control surfaces built for hand-held VR use.'), PAD + 30, PAD + 98, RAIL_W - 54);
+ fittedText(this._tVR('vrCommandSubtitle', 'Fast control surfaces built for hand-held VR use.'), PAD + 30, PAD + 108, RAIL_W - 60, 2, 16, 14);
  ctx.restore();
 
  const railChipW = Math.floor((RAIL_W - 84) / 2);
@@ -1362,22 +1405,21 @@ this.camera.near = 10.0;
  tabY += 88;
  });
 
- panel(PAD + 24, H - PAD - 238, RAIL_W - 48, 126, {
+ panel(PAD + 24, H - PAD - 310, RAIL_W - 48, 198, {
  radius: 20,
  top: 'rgba(12,18,30,0.96)',
  bottom: 'rgba(7,11,19,0.98)',
  border: 'rgba(109,142,184,0.12)',
  highlight: 'rgba(255,255,255,0.06)'
  });
- sectionTitle(this._tVR('vrQuickGestures', 'QUICK GESTURES'), PAD + 38, H - PAD - 222, RAIL_W - 76, currentPalette.accent);
+ sectionTitle(this._tVR('vrQuickGestures', 'QUICK GESTURES'), PAD + 38, H - PAD - 294, RAIL_W - 76, currentPalette.accent);
  ctx.save();
  ctx.fillStyle = 'rgba(164,189,217,0.82)';
- ctx.font = '17px Arial';
  ctx.textAlign = 'left';
- ctx.textBaseline = 'top';
- ctx.fillText(this._tVR('vrGestureMenu', 'X  open / close menu'), PAD + 40, H - PAD - 180);
- ctx.fillText(this._tVR('vrGestureDrag', 'Right grip  drag panel'), PAD + 40, H - PAD - 152);
- ctx.fillText(this._tVR('vrGestureRadial', 'Left stick hold  radial quick-jump'), PAD + 40, H - PAD - 124);
+ ctx.textBaseline = 'middle';
+ fittedText(this._tVR('vrGestureMenu', 'X  open / close menu'), PAD + 40, H - PAD - 246, RAIL_W - 80, 2, 17, 15);
+ fittedText(this._tVR('vrGestureDrag', 'Right grip  drag panel'), PAD + 40, H - PAD - 204, RAIL_W - 80, 2, 17, 15);
+ fittedText(this._tVR('vrGestureRadial', 'Left stick hold  radial quick-jump'), PAD + 40, H - PAD - 162, RAIL_W - 80, 2, 17, 15);
  ctx.restore();
 
  tile(this._tVR('vrCloseMenu', 'Close Menu'), 'hide', PAD + 24, H - PAD - 94, RAIL_W - 48, 44, {
@@ -1406,11 +1448,10 @@ this.camera.near = 10.0;
  ctx.textBaseline = 'top';
  ctx.fillText(this._tVR('vrActiveWorkspace','ACTIVE WORKSPACE'), MAIN_X + 30, MAIN_Y + 24);
  ctx.fillStyle = '#F4F7FB';
- ctx.font = 'bold 40px Arial';
- ctx.fillText(pageHeader.title, MAIN_X + 30, MAIN_Y + 46, MAIN_W - 320);
+ ctx.textBaseline = 'middle';
+ fittedText(pageHeader.title, MAIN_X + 30, MAIN_Y + 63, MAIN_W - 400, 1, 40, 26, true);
  ctx.fillStyle = 'rgba(163,191,219,0.80)';
- ctx.font = '20px Arial';
- ctx.fillText(pageHeader.subtitle, MAIN_X + 30, MAIN_Y + 92, MAIN_W - 360);
+ fittedText(pageHeader.subtitle, MAIN_X + 30, MAIN_Y + 104, MAIN_W - 400, 2, 20, 16);
  ctx.restore();
 
  const statusText = state.statusMessage || `✨ ${this._tVR('vrReady','Ready')}`;
@@ -1463,10 +1504,9 @@ this.camera.near = 10.0;
  if (state.scientificMode) {
  ctx.save();
  ctx.fillStyle = 'rgba(245,158,11,0.88)';
- ctx.font = '15px Arial';
  ctx.textAlign = 'left';
- ctx.textBaseline = 'top';
- ctx.fillText(this._tVR('scientificMoonPhasesApproximate', 'Moon positions are illustrative, not date-accurate.'), BODY_X + 22, rowTop + 172, fullW - 44);
+ ctx.textBaseline = 'middle';
+ fittedText(this._tVR('scientificMoonPhasesApproximate', 'Moon positions are illustrative, not date-accurate.'), BODY_X + 22, rowTop + 180, fullW - 44, 1, 15, 13);
  ctx.restore();
  }
 
@@ -1564,13 +1604,11 @@ this.camera.near = 10.0;
  }
  ctx.save();
  ctx.fillStyle = state.starshipMode ? '#CFFAFE' : '#DDF2F2';
- ctx.font = 'bold 28px Arial';
  ctx.textAlign = 'center';
  ctx.textBaseline = 'middle';
- ctx.fillText(state.starshipMode ? `🚀 ${this._tVR('vrWarpEngaged','Warp drive engaged')}` : `🚀 ${this._tVR('vrWarpStandby','Warp drive standby')}`, warpBoxX + warpBoxW / 2, warpBoxY + 28, warpBoxW - 32);
+ fittedText(state.starshipMode ? `🚀 ${this._tVR('vrWarpEngaged','Warp drive engaged')}` : `🚀 ${this._tVR('vrWarpStandby','Warp drive standby')}`, warpBoxX + warpBoxW / 2, warpBoxY + 28, warpBoxW - 32, 1, 28, 20, true);
  ctx.fillStyle = state.starshipMode ? 'rgba(173,244,255,0.92)' : 'rgba(146,201,203,0.78)';
- ctx.font = '19px Arial';
- ctx.fillText(state.starshipMode ? this._tVR('vrWarpRelease','Release either trigger to drop back to normal speed.') : this._tVR('vrWarpHold','Press and hold both triggers together to accelerate to 20×.'), warpBoxX + warpBoxW / 2, warpBoxY + warpBoxH - 26, warpBoxW - 48);
+ fittedText(state.starshipMode ? this._tVR('vrWarpRelease','Release either trigger to drop back to normal speed.') : this._tVR('vrWarpHold','Press and hold both triggers together to accelerate to 20×.'), warpBoxX + warpBoxW / 2, warpBoxY + warpBoxH - 26, warpBoxW - 48, 1, 19, 15);
  ctx.restore();
  const snapLabel = state.snapTurn
   ? this._tVR('vrSnapOn','ON (30°)')
@@ -1583,7 +1621,7 @@ this.camera.near = 10.0;
  }
  else if (state.currentPage === 'navigate') {
  const catalog = this.getVRNavCatalog();
- const topCardH = 124;
+ const topCardH = 132;
  const gridY = BODY_Y + topCardH + 18;
  const footerY = BODY_BOTTOM - 74;
  const itemGap = 12;
@@ -1603,11 +1641,12 @@ this.camera.near = 10.0;
  sectionTitle(this._tVR('vrDestinationClass','DESTINATION CLASS'), BODY_X + 22, BODY_Y + 16, BODY_W - 44, '#38BDF8', this._tVR('vrDestinationSubtitle','Choose a group, then tap a destination card.'));
  catalog.forEach((cat, idx) => {
  const active = state.currentCategory === cat.id;
- tile(cat.label, `cat:${cat.id}`, BODY_X + idx * (catW + catGap), BODY_Y + 58, catW, 44, {
+ tile(cat.label, `cat:${cat.id}`, BODY_X + idx * (catW + catGap), BODY_Y + 60, catW, 54, {
  active,
  accent: '#38BDF8',
  radius: 22,
- font: active ? 'bold 18px Arial' : '17px Arial'
+ font: active ? 'bold 18px Arial' : '17px Arial',
+ maxLines: 2
  });
  });
 
@@ -1684,8 +1723,8 @@ this.camera.near = 10.0;
  ctx.textBaseline = 'top';
  ctx.fillText(this._tVR('vrSelectedObject','SELECTED OBJECT'), BODY_X + 28, BODY_Y + 22);
  ctx.fillStyle = '#FFFFFF';
- ctx.font = 'bold 46px Arial';
- ctx.fillText(info.name || this._tVR('vrUnknownObject','Unknown Object'), BODY_X + 28, BODY_Y + 48, BODY_W - 280);
+ ctx.textBaseline = 'middle';
+ fittedText(info.name || this._tVR('vrUnknownObject','Unknown Object'), BODY_X + 28, BODY_Y + 74, BODY_W - 660, 2, 34, 22, true);
  ctx.restore();
  chip(`${ts.icon}  ${(info.type || 'Celestial Object').toUpperCase()}`, BODY_X + 28, BODY_Y + 110, 280, ts.accent, {
  top: ts.badge,
@@ -1705,7 +1744,7 @@ this.camera.near = 10.0;
    : '—';
  const stats = [
  { label: this._tVR('distance','Distance'), value: info.distance ?? '—' },
- { label: this._tVR('vrDiameter','Diameter'), value: info.size ?? '—' },
+ { label: this._tVR('size','Size'), value: info.size ?? '—' },
  { label: this._tVR('vrPeriod','Period'), value: periodValue }
  ];
  const statW = 188;
@@ -1725,9 +1764,8 @@ this.camera.near = 10.0;
  ctx.textBaseline = 'top';
  ctx.fillText(stat.label.toUpperCase(), sx + statW / 2, BODY_Y + 48, statW - 20);
  ctx.fillStyle = '#F4F7FB';
- ctx.font = 'bold 23px Arial';
  ctx.textBaseline = 'middle';
- ctx.fillText(stat.value, sx + statW / 2, BODY_Y + 102, statW - 18);
+ fittedText(String(stat.value), sx + statW / 2, BODY_Y + 100, statW - 24, 4, 20, 15, true);
  ctx.restore();
  });
 
@@ -1742,7 +1780,30 @@ this.camera.near = 10.0;
  const fieldNotes = [info.description, info.funFact && `💡 ${info.funFact}`]
   .filter(Boolean)
   .join('\n\n') || this._tVR('vrNoDescription','No description available.');
- wrapText(fieldNotes, BODY_X + 24, descY + 62, BODY_W - 48, 28, Math.max(4, Math.floor((descH - 78) / 28)), 'rgba(169,205,222,0.86)', '21px Arial');
+ if (this._vrNotesInfo !== info) {
+ this._vrNotesInfo = info;
+ this.vrNavState.notesPage = 0;
+ }
+ ctx.save();
+ ctx.fillStyle = 'rgba(190,220,233,0.95)';
+ ctx.font = '21px Arial';
+ ctx.textAlign = 'left';
+ ctx.textBaseline = 'top';
+ const lines = this._wrapVRText(ctx, fieldNotes, BODY_W - 48);
+ const linesPerPage = Math.max(1, Math.floor((descH - 140) / 28));
+ const pageCount = Math.max(1, Math.ceil(lines.length / linesPerPage));
+ this._vrNotesPageCount = pageCount;
+ const notesPage = Math.min(this.vrNavState.notesPage || 0, pageCount - 1);
+ this.vrNavState.notesPage = notesPage;
+ lines.slice(notesPage * linesPerPage, (notesPage + 1) * linesPerPage)
+ .forEach((line, index) => ctx.fillText(line, BODY_X + 24, descY + 68 + index * 28));
+ ctx.restore();
+ if (pageCount > 1) {
+ const navY = descY + descH - 62;
+ if (notesPage > 0) tile(`◀ ${this._tVR('vrPrevious','Previous')}`, 'notes:prev', BODY_X + 22, navY, 170, 44, { accent: ts.accent, font: 'bold 18px Arial' });
+ chip(`${notesPage + 1} / ${pageCount}`, BODY_X + (BODY_W - 120) / 2, navY + 5, 120, ts.accent, { font: 'bold 16px Arial' });
+ if (notesPage + 1 < pageCount) tile(`${this._tVR('vrNext','Next')} ▶`, 'notes:next', BODY_X + BODY_W - 192, navY, 170, 44, { accent: ts.accent, font: 'bold 18px Arial' });
+ }
  }
  else {
  panel(BODY_X, BODY_Y, BODY_W, BODY_BOTTOM - BODY_Y, {
@@ -1766,11 +1827,9 @@ this.camera.near = 10.0;
  ctx.textBaseline = 'middle';
  ctx.fillText('◎', cx, cy - 54);
  ctx.fillStyle = '#F4F7FB';
- ctx.font = 'bold 34px Arial';
- ctx.fillText(this._tVR('vrPointInspect','Point at an object to inspect it'), cx, cy + 10, BODY_W - 80);
+ fittedText(this._tVR('vrPointInspect','Point at an object to inspect it'), cx, cy + 10, BODY_W - 80, 2, 34, 24, true);
  ctx.fillStyle = 'rgba(160,206,192,0.82)';
- ctx.font = '22px Arial';
- ctx.fillText(this._tVR('vrTriggerInspect','Trigger selects the target and opens this page with stats and notes.'), cx, cy + 56, BODY_W - 120);
+ fittedText(this._tVR('vrTriggerInspect','Trigger selects the target and opens this page with stats and notes.'), cx, cy + 66, BODY_W - 120, 2, 22, 18);
  ctx.restore();
  }
  }
@@ -1784,10 +1843,9 @@ this.camera.near = 10.0;
  });
  ctx.save();
  ctx.fillStyle = statusColor;
- ctx.font = '20px Arial';
  ctx.textAlign = 'left';
  ctx.textBaseline = 'middle';
- ctx.fillText(statusText, MAIN_X + 24, H - PAD - STATUS_H / 2, MAIN_W - 210);
+ fittedText(statusText, MAIN_X + 24, H - PAD - STATUS_H / 2, MAIN_W - 210, 1, 20, 15);
  ctx.fillStyle = 'rgba(202,218,236,0.34)';
  ctx.font = '15px Arial';
  ctx.textAlign = 'right';
@@ -1821,18 +1879,17 @@ this.camera.near = 10.0;
 
  // In VR the XR session owns camera.position — focusOnObject's camera moves
  // are ignored. Teleport the dolly instead so the user actually goes there.
- if (this.renderer.xr.isPresenting) {
- this.teleportVRToObject(target);
- // Dismiss nav menu; show compact info overlay to the side
- this._showVRInfoOverlay();
- } else {
  const info = typeof module.getObjectInfo === 'function' ? module.getObjectInfo(target) : null;
  if (info) {
  this.vrLastObjectInfo = info;
  window.app?.uiManager?.updateInfoPanel(info, target);
- if (this.vrNavState) this.vrNavState.currentPage = 'info';
  }
+ if (this.renderer.xr.isPresenting) {
+ this.teleportVRToObject(target);
+ // Dismiss nav menu; show compact info overlay to the side
+ this._showVRInfoOverlay();
  }
+ if (info && this.vrNavState) this.vrNavState.currentPage = 'info';
 
  window.app?.uiManager?.setQuickNavValue?.(targetId);
  const name = target.userData?.id ? this._vrTargetLabel(target.userData.id, target.userData.name || this._tVR('vrObject','Object')) : (target.userData?.name || this._tVR('vrObject','Object'));
@@ -1922,24 +1979,16 @@ this.camera.near = 10.0;
  const y = (1 - uv.y) * canvasHeight;
  if (DEBUG.VR) console.log(`[VR] UI clicked at (${Math.round(x)}, ${Math.round(y)})`);
  
- // Check which button was clicked
- // IMP-10: Expand logical hit target to at least 80px height to compensate for controller jitter
- const MIN_HIT_H = 80;
- let buttonFound = false;
- for (const btn of this.vrButtons) {
- const hitExpand = Math.max(0, (MIN_HIT_H - btn.h) / 2);
- if (x >= btn.x && x <= btn.x + btn.w && 
- y >= btn.y - hitExpand && y <= btn.y + btn.h + hitExpand) {
+ // Prefer the actual button bounds before the expanded jitter allowance.
+ const btn = this._findVRButtonAt(x, y);
+ if (btn) {
  if (DEBUG.VR) console.log(`[VR] Button clicked: "${btn.label}" - Action: ${btn.action}`);
  this.handleVRAction(btn.action);
  this.flashVRButton(btn);
  this.triggerVRHaptic(index, 0.4, 60); // Light haptic click
- buttonFound = true;
- break;
- }
  }
  
- if (DEBUG.VR && !buttonFound) {
+ if (DEBUG.VR && !btn) {
  console.log(`[VR] No button at (${Math.round(x)}, ${Math.round(y)})`);
  }
  return; // Don't check for object selection if we clicked UI
@@ -2558,6 +2607,14 @@ this.camera.near = 10.0;
  scheduleRefresh(); return;
  }
 
+ if (action === 'notes:prev' || action === 'notes:next') {
+ if (this.vrNavState) {
+ const step = action === 'notes:next' ? 1 : -1;
+ this.vrNavState.notesPage = Math.max(0, Math.min((this.vrNavState.notesPage || 0) + step, (this._vrNotesPageCount || 1) - 1));
+ }
+ scheduleRefresh(); return;
+ }
+
  // ── legacy focus: prefix ──────────────────────────────────
  if (action.startsWith('focus:')) {
  const targetId = action.split(':')[1];
@@ -2877,6 +2934,30 @@ this.camera.near = 10.0;
  this._vrRaycaster.far = Infinity; // restore default
  }
 
+ _getVRMovementScale() {
+ const objects = window.app?.solarSystemModule?.pickableObjects;
+ if (!objects?.length) return 1;
+
+ this.camera.getWorldPosition(this._vrNearCheckPos);
+ let nearestSurface = Infinity;
+ for (const object of objects) {
+ const data = object.userData;
+ if (!object.visible || !data || !(data.type === 'star' || data.type === 'planet' ||
+ data.type === 'DwarfPlanet' || data.type === 'moon' || data.isSpacecraft || data.isComet)) continue;
+ const radius = data.isSpacecraft || data.isComet ? data.actualSize : data.radius;
+ if (!Number.isFinite(radius) || radius <= 0) continue;
+ object.getWorldPosition(this._vrMovementObjectPos);
+ object.getWorldScale(this._vrMovementObjectScale);
+ const worldRadius = radius * Math.max(
+ Math.abs(this._vrMovementObjectScale.x),
+ Math.abs(this._vrMovementObjectScale.y),
+ Math.abs(this._vrMovementObjectScale.z)
+ );
+ nearestSurface = Math.min(nearestSurface, this._vrNearCheckPos.distanceTo(this._vrMovementObjectPos) - worldRadius);
+ }
+ return Math.min(1, Math.max(0.0002, nearestSurface / 50));
+ }
+
  _applyVRPanDelta(delta) {
  if (!this.dolly || delta.lengthSq() < 1e-8) return;
 
@@ -2884,7 +2965,7 @@ this.camera.near = 10.0;
  const panRight = worldDelta.dot(this._vrViewRight);
  const panUp = worldDelta.dot(this._vrViewUp);
  const zoomForward = worldDelta.dot(this._vrViewForward);
- const sensitivity = 12;
+ const sensitivity = 12 * this._vrMovementScale;
 
  this._vrMoveScratch.copy(this._vrViewRight).multiplyScalar(-panRight * sensitivity);
  this._vrMoveScratch.addScaledVector(this._vrViewUp, -panUp * sensitivity);
@@ -2957,6 +3038,7 @@ this.camera.near = 10.0;
  if (this._vrMovementLastTime === null) this._vrMovementLastTime = now;
  const deltaSeconds = Math.min(Math.max((now - this._vrMovementLastTime) / 1000, 0), 0.1);
  this._vrMovementLastTime = now;
+ this._vrMovementScale = this._getVRMovementScale();
  
  // Use this.camera.getWorldDirection() — in VR mode Three.js updates this camera's
  // world pose from the HMD each frame, so it reliably reflects where the user looks.
@@ -3118,7 +3200,7 @@ this.camera.near = 10.0;
  // ============================================
  if (handedness === 'left') {
  const starshipMult = this.vrStarshipMode ? 20.0 : 1.0;
- const baseSpeed = 28.8 * sprintMultiplier * starshipMult;
+ const baseSpeed = 28.8 * sprintMultiplier * starshipMult * this._vrMovementScale;
 
  // While radial wheel is open: use stick to select sector (no movement)
  if (this._vrRadialVisible) {
@@ -3165,7 +3247,7 @@ this.camera.near = 10.0;
  // ============================================
  if (handedness === 'right') {
  const starshipMult = this.vrStarshipMode ? 20.0 : 1.0;
- const vertSpeed = 18.0 * sprintMultiplier * starshipMult;
+ const vertSpeed = 18.0 * sprintMultiplier * starshipMult * this._vrMovementScale;
  
  // TURN LEFT/RIGHT (only if NOT grab-rotating)
  // vrSnapTurn (default on): 30° discrete snaps to prevent VR sickness.
@@ -3198,7 +3280,7 @@ this.camera.near = 10.0;
  // UP/DOWN with B button (A button is now menu toggle)
  if (gamepad.buttons[5] && gamepad.buttons[5].pressed) {
  // B button: Move UP
- this._vrMoveScratch.set(0, 14.4 * sprintMultiplier * starshipMult * deltaSeconds, 0);
+ this._vrMoveScratch.set(0, 14.4 * sprintMultiplier * starshipMult * this._vrMovementScale * deltaSeconds, 0);
  this.dolly.position.add(this._vrMoveScratch);
  this._vrWarpTravel.add(this._vrMoveScratch);
  }

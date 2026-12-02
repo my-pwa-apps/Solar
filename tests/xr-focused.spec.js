@@ -104,12 +104,14 @@ test('VR controller grips support pan, tilt, and zoom', async ({ page }, testInf
     const originalCameraPosition = sm.camera.position.clone();
     const originalCameraQuaternion = sm.camera.quaternion.clone();
     const originalLaserFrame = sm._vrLaserFrame;
+    const originalPickableObjects = window.app.solarSystemModule.pickableObjects;
     const [left, right] = sm.controllers;
 
     sm.renderer.xr.isPresenting = true;
     sm.renderer.xr.getSession = () => ({ inputSources: [] });
     sm.vrUIPanel.visible = false;
     sm._vrLaserFrame = 1;
+    window.app.solarSystemModule.pickableObjects = [];
     sm.dolly.position.set(0, 0, 0);
     sm.dolly.quaternion.identity();
     sm.camera.position.set(0, 0, 0);
@@ -139,6 +141,7 @@ test('VR controller grips support pan, tilt, and zoom', async ({ page }, testInf
     sm.renderer.xr.getSession = originalGetSession;
     sm.vrUIPanel.visible = originalPanelVisible;
     sm._vrLaserFrame = originalLaserFrame;
+    window.app.solarSystemModule.pickableObjects = originalPickableObjects;
     sm._vrMovementLastTime = null;
     sm.grabRotateState.active = false;
     sm.grabRotateState.controllerIndex = -1;
@@ -155,6 +158,96 @@ test('VR controller grips support pan, tilt, and zoom', async ({ page }, testInf
 
   expect(result.tilt).toBeGreaterThan(0.2);
   expect(result.controllerPanZoom.every(component => Math.abs(component) > 0.5)).toBe(true);
+});
+
+test('VR movement slows near object surfaces and remains fast in open space', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
+  await page.goto('/?emulate-vr');
+  await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
+
+  const result = await page.evaluate(() => {
+    const sm = window.app.sceneManager;
+    const solar = window.app.solarSystemModule;
+    const originalObjects = solar.pickableObjects;
+    const originalNow = performance.now;
+    const originalSession = sm.renderer.xr.getSession;
+    const originalPresenting = sm.renderer.xr.isPresenting;
+    const originalPosition = sm.dolly.position.clone();
+    const originalRotation = sm.dolly.quaternion.clone();
+    const originalCameraPosition = sm.camera.position.clone();
+    const originalCameraRotation = sm.camera.quaternion.clone();
+    const originalLaserFrame = sm._vrLaserFrame;
+    let now = 1000;
+    Object.defineProperty(performance, 'now', { configurable: true, value: () => now });
+    sm.renderer.xr.isPresenting = true;
+    sm._vrLaserFrame = 1;
+    sm.dolly.quaternion.identity();
+    sm.camera.position.set(0, 0, 0);
+    sm.camera.quaternion.identity();
+    sm.grabRotateState.active = false;
+    sm.panState.active = false;
+    sm._vrRadialVisible = false;
+    sm.vrStarshipMode = false;
+
+    const source = (handedness, axes, button = -1) => ({
+      handedness,
+      gamepad: { axes, buttons: Array.from({ length: 6 }, (_, i) => ({ pressed: i === button })) }
+    });
+    const left = source('left', [0, -1]);
+    const right = source('right', [0, -1]);
+    const button = source('right', [0, 0], 5);
+    const earth = solar.planets.earth;
+    const hubble = solar.satellites.find(object => object.userData.nameKey === 'hubble');
+    const measure = (object, clearance, input, headOffset = 0) => {
+      solar.pickableObjects = [object];
+      const position = object.getWorldPosition(sm._vrMovementObjectPos);
+      const scale = object.getWorldScale(sm._vrMovementObjectScale);
+      const radius = object.userData.radius * Math.max(scale.x, scale.y, scale.z);
+      sm.dolly.position.set(position.x + radius + clearance, position.y - headOffset, position.z);
+      sm.camera.position.set(0, headOffset, 0);
+      sm.dolly.updateMatrixWorld(true);
+      sm.renderer.xr.getSession = () => ({ inputSources: [input] });
+      sm.previousButtonStates = [{}, {}];
+      sm._vrMovementLastTime = now;
+      const start = sm.dolly.position.clone();
+      now += 100;
+      sm.updateXRMovement();
+      return sm.dolly.position.distanceTo(start);
+    };
+    const far = measure(earth, 100, left);
+    const earthNear = measure(earth, 1, left);
+    const earthCloser = measure(earth, 0.1, left);
+    const hubbleNear = measure(hubble, 0.1, left, 1.6);
+    const vertical = measure(hubble, 0.1, right, 1.6);
+    const buttonVertical = measure(hubble, 0.1, button, 1.6);
+    sm._vrViewRight.set(1, 0, 0);
+    sm._vrViewUp.set(0, 1, 0);
+    sm._vrViewForward.set(0, 0, -1);
+    const start = sm.dolly.position.clone();
+    sm._vrGrabDelta.set(0.1, 0, 0);
+    sm._applyVRPanDelta(sm._vrGrabDelta);
+    const grip = sm.dolly.position.distanceTo(start);
+
+    solar.pickableObjects = originalObjects;
+    Object.defineProperty(performance, 'now', { configurable: true, value: originalNow });
+    sm.renderer.xr.getSession = originalSession;
+    sm.renderer.xr.isPresenting = originalPresenting;
+    sm.dolly.position.copy(originalPosition);
+    sm.dolly.quaternion.copy(originalRotation);
+    sm.camera.position.copy(originalCameraPosition);
+    sm.camera.quaternion.copy(originalCameraRotation);
+    sm._vrLaserFrame = originalLaserFrame;
+    sm._vrMovementLastTime = null;
+    return { far, earthNear, earthCloser, hubbleNear, vertical, buttonVertical, grip };
+  });
+
+  expect(result.far).toBeCloseTo(2.88, 5);
+  expect(result.earthNear).toBeCloseTo(0.0576, 5);
+  expect(result.earthCloser).toBeCloseTo(0.00576, 5);
+  expect(result.hubbleNear).toBeCloseTo(0.00576, 5);
+  expect(result.vertical).toBeCloseTo(0.0036, 5);
+  expect(result.buttonVertical).toBeCloseTo(0.00288, 5);
+  expect(result.grip).toBeCloseTo(0.0024, 5);
 });
 
 test('entering VR requests controller input without enabling hand tracking', async ({ page }, testInfo) => {
@@ -485,6 +578,167 @@ test('VR navigation keeps every desktop target reachable and fixes constellation
   expect(result.hasPageTwoStart).toBe(true);
   expect(result.duplicatePageTargets).toEqual([]);
   expect(result.secondPageCount).toBeGreaterThan(0);
+});
+
+test('VR menu keeps long notes readable and controller hits unambiguous in every language', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
+  await page.goto('/?emulate-vr');
+  await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
+
+  const result = await page.evaluate(async () => {
+    const sm = window.app.sceneManager;
+    const ctx = sm.vrUIContext;
+    const originalT = window.t;
+    const originalFillText = ctx.fillText;
+    const description = Array.from({ length: 240 }, (_, i) => `word${i}`).join(' ');
+    sm.vrLastObjectInfo = {
+      name: 'James Webb Space Telescope',
+      type: 'Spacecraft',
+      size: '13.2m long 4.2m diameter, 11,110 kg',
+      description,
+      funFact: 'Final fact remains visible.'
+    };
+    sm.vrNavState.currentPage = 'info';
+    const renderedNotes = [];
+    let captured = [];
+    ctx.fillText = function (text, x, y, ...rest) {
+      captured.push({ text: String(text), x, y, width: this.measureText(String(text)).width, align: this.textAlign });
+      return originalFillText.call(this, text, x, y, ...rest);
+    };
+    const renderNotes = () => {
+      captured = [];
+      sm.drawVRMenu();
+      renderedNotes.push(...captured.filter(item => item.x === 380 && item.y >= 450).map(item => item.text));
+    };
+    renderNotes();
+    const pageCount = sm._vrNotesPageCount;
+    const firstButtons = sm.vrButtons.map(button => button.action);
+    while (sm.vrNavState.notesPage + 1 < pageCount) {
+      sm.handleVRAction('notes:next');
+      renderNotes();
+    }
+    const lastButtons = sm.vrButtons.map(button => button.action);
+    sm.handleVRAction('notes:prev');
+    const previousPage = sm.vrNavState.notesPage;
+    sm.vrLastObjectInfo = { name: 'Earth', description: 'Short notes.' };
+    sm.drawVRMenu();
+    const resetPage = sm.vrNavState.notesPage;
+
+    ctx.font = '21px Arial';
+    const longWord = 'unbroken'.repeat(30);
+    const wrapped = sm._wrapVRText(ctx, `First paragraph.\n\n${longWord}`, 130);
+    const wordFits = wrapped.every(line => ctx.measureText(line).width <= 130);
+    const wordPreserved = wrapped.slice(2).join('') === longWord;
+
+    sm.vrNavState.currentPage = 'controls';
+    sm.drawVRMenu();
+    const exit = sm.vrButtons.find(button => button.action === 'exitvr');
+    const originalIntersect = sm._vrRaycaster.intersectObject;
+    const originalSession = sm.renderer.xr.getSession;
+    const originalAction = sm.handleVRAction;
+    const originalFlash = sm.flashVRButton;
+    const originalHaptic = sm.triggerVRHaptic;
+    const originalVisible = sm.vrUIPanel.visible;
+    let selectedAction;
+    sm._vrRaycaster.intersectObject = () => [{
+      uv: { x: (exit.x + exit.w / 2) / sm.vrUICanvas.width, y: 1 - (exit.y + 1) / sm.vrUICanvas.height }
+    }];
+    sm.renderer.xr.getSession = () => ({ inputSources: [] });
+    sm.handleVRAction = action => { selectedAction = action; };
+    sm.flashVRButton = () => {};
+    sm.triggerVRHaptic = () => {};
+    sm.vrUIPanel.visible = true;
+    sm.onSelectStart(sm.controllers[0], 0);
+    sm._vrRaycaster.intersectObject = originalIntersect;
+    sm.renderer.xr.getSession = originalSession;
+    sm.handleVRAction = originalAction;
+    sm.flashVRButton = originalFlash;
+    sm.triggerVRHaptic = originalHaptic;
+    sm.vrUIPanel.visible = originalVisible;
+
+    const app = window.app;
+    const solar = app.solarSystemModule;
+    const target = app.findObjectByNavigationValue('earth');
+    const expectedInfo = { name: 'Earth', description: 'Earth details' };
+    const originalMap = sm.vrQuickNavMap;
+    const originalFocus = solar.focusOnObject;
+    const originalGetInfo = solar.getObjectInfo;
+    const originalTeleport = sm.teleportVRToObject;
+    const originalOverlay = sm._showVRInfoOverlay;
+    const originalUpdateInfo = app.uiManager.updateInfoPanel;
+    const originalQuickNav = app.uiManager.setQuickNavValue;
+    const originalPresenting = sm.renderer.xr.isPresenting;
+    sm.vrQuickNavMap = new Map([['earth', target]]);
+    solar.focusOnObject = () => {};
+    solar.getObjectInfo = () => expectedInfo;
+    sm.teleportVRToObject = () => {};
+    sm._showVRInfoOverlay = () => {};
+    app.uiManager.updateInfoPanel = () => {};
+    app.uiManager.setQuickNavValue = () => {};
+    sm.renderer.xr.isPresenting = true;
+    sm.focusVRTarget('earth');
+    const focusedInfo = sm.vrLastObjectInfo === expectedInfo && sm.vrNavState.currentPage === 'info';
+    sm.vrQuickNavMap = originalMap;
+    solar.focusOnObject = originalFocus;
+    solar.getObjectInfo = originalGetInfo;
+    sm.teleportVRToObject = originalTeleport;
+    sm._showVRInfoOverlay = originalOverlay;
+    app.uiManager.updateInfoPanel = originalUpdateInfo;
+    app.uiManager.setQuickNavValue = originalQuickNav;
+    sm.renderer.xr.isPresenting = originalPresenting;
+
+    const languageResults = [];
+    for (const language of ['en', 'nl', 'fr', 'de', 'es', 'pt']) {
+      const translations = (await import(`./src/locales/${language}.js`)).default;
+      window.t = key => translations[key] || key;
+      for (const pageName of ['controls', 'navigate', 'info']) {
+        sm.vrNavState.currentPage = pageName;
+        sm.vrNavState.currentCategory = 'craft';
+        captured = [];
+        sm.drawVRMenu();
+        const missed = sm.vrButtons.filter(button =>
+          [button.y + 1, button.y + button.h / 2, button.y + button.h - 1].some(y =>
+            sm._findVRButtonAt(button.x + button.w / 2, y)?.action !== button.action)
+        ).map(button => button.action);
+        const overflowing = [];
+        for (const button of sm.vrButtons) {
+          for (const text of captured) {
+            if (text.y <= button.y || text.y >= button.y + button.h) continue;
+            if (text.x < button.x || text.x > button.x + button.w) continue;
+            const left = text.align === 'center' ? text.x - text.width / 2 : text.x;
+            const right = text.align === 'center' ? text.x + text.width / 2 : text.x + text.width;
+            if (left < button.x - 1 || right > button.x + button.w + 1) overflowing.push(button.action);
+          }
+        }
+        languageResults.push({ language, pageName, missed, overflowing });
+      }
+    }
+    window.t = originalT;
+    ctx.fillText = originalFillText;
+    return {
+      pageCount, firstButtons, lastButtons, previousPage, resetPage, wordFits, wordPreserved, selectedAction, focusedInfo,
+      notes: renderedNotes.join(' ').replace(/\s+/g, ' ').trim(),
+      expectedNotes: `${description} 💡 Final fact remains visible.`,
+      languageResults
+    };
+  });
+
+  expect(result.pageCount).toBeGreaterThan(1);
+  expect(result.firstButtons).toContain('notes:next');
+  expect(result.firstButtons).not.toContain('notes:prev');
+  expect(result.lastButtons).toContain('notes:prev');
+  expect(result.lastButtons).not.toContain('notes:next');
+  expect(result.previousPage).toBe(result.pageCount - 2);
+  expect(result.resetPage).toBe(0);
+  expect(result.wordFits).toBe(true);
+  expect(result.wordPreserved).toBe(true);
+  expect(result.selectedAction).toBe('exitvr');
+  expect(result.focusedInfo).toBe(true);
+  expect(result.notes).toBe(result.expectedNotes);
+  for (const entry of result.languageResults) {
+    expect(entry.missed, `${entry.language} ${entry.pageName} hit targets`).toEqual([]);
+    expect(entry.overflowing, `${entry.language} ${entry.pageName} text bounds`).toEqual([]);
+  }
 });
 
 test('VR teleport faces illuminated worlds and constellation selections stay near the solar origin', async ({ page }, testInfo) => {
