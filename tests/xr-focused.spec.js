@@ -89,7 +89,7 @@ test('XR repeated snap, stationary grip, and haptic identity behave correctly', 
   expect(result.pulses.left).toEqual([[0.3, 40]]);
 });
 
-test('VR grips and hand pinch-drag support pan, tilt, and zoom', async ({ page }, testInfo) => {
+test('VR controller grips support pan, tilt, and zoom', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
   await page.goto('/?emulate-vr');
   await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
@@ -116,9 +116,7 @@ test('VR grips and hand pinch-drag support pan, tilt, and zoom', async ({ page }
     sm.camera.quaternion.identity();
     sm._vrMovementLastTime = null;
     left.userData.handedness = 'left';
-    left.userData.isHandTracking = false;
     right.userData.handedness = 'right';
-    right.userData.isHandTracking = false;
     left.position.set(0, 0, 0);
     right.position.set(0, 0, 0);
 
@@ -137,22 +135,6 @@ test('VR grips and hand pinch-drag support pan, tilt, and zoom', async ({ page }
     const controllerPanZoom = sm.dolly.position.toArray();
     sm.onSqueezeEnd(right, 1);
 
-    sm.dolly.position.set(0, 0, 0);
-    sm.dolly.quaternion.identity();
-    right.userData.isHandTracking = true;
-    right.position.set(0, 0, 0);
-    sm.onSelectStart(right, 1);
-    right.position.set(0.1, 0.1, -0.1);
-    sm.updateXRMovement();
-    const handPinchMoved = sm._vrHandGestures[1].moved;
-    const handPanZoom = sm.dolly.position.toArray();
-    sm.onSelectEnd(right, 1);
-    right.position.set(0, 0, 0);
-    sm.onSelectStart(right, 1);
-    sm.onSelectEnd(right, 1);
-    const handTapWasDelegated = right.userData._processHandSelectOnRelease === false
-      && right.userData.selecting === false;
-
     sm.renderer.xr.isPresenting = originalPresenting;
     sm.renderer.xr.getSession = originalGetSession;
     sm.vrUIPanel.visible = originalPanelVisible;
@@ -162,161 +144,49 @@ test('VR grips and hand pinch-drag support pan, tilt, and zoom', async ({ page }
     sm.grabRotateState.controllerIndex = -1;
     sm.panState.active = false;
     sm.panState.controllerIndex = -1;
-    sm._vrHandGestures[1].active = false;
     sm.dolly.position.copy(originalDollyPosition);
     sm.dolly.quaternion.copy(originalDollyRotation);
     sm.camera.position.copy(originalCameraPosition);
     sm.camera.quaternion.copy(originalCameraQuaternion);
     left.position.set(0, 0, 0);
     right.position.set(0, 0, 0);
-    left.userData.isHandTracking = false;
-    right.userData.isHandTracking = false;
-
-    return { tilt, controllerPanZoom, handPinchMoved, handPanZoom, handTapWasDelegated };
+    return { tilt, controllerPanZoom };
   });
 
   expect(result.tilt).toBeGreaterThan(0.2);
   expect(result.controllerPanZoom.every(component => Math.abs(component) > 0.5)).toBe(true);
-  expect(result.handPinchMoved).toBe(true);
-  expect(result.handPanZoom.every(component => Math.abs(component) > 0.5)).toBe(true);
-  expect(result.handTapWasDelegated).toBe(true);
 });
 
-test('XR hand tracking renders visible hands and supports two-hand object manipulation', async ({ page }, testInfo) => {
+test('entering VR requests controller input without enabling hand tracking', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
-  await page.goto('/?emulate-vr');
-  await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
-
-  const result = await page.evaluate(() => {
-    const sm = window.app.sceneManager;
-    const [leftHand, rightHand] = sm.handSpaces;
-    const [left, right] = sm.controllers;
-    const Group = leftHand.constructor;
-    const originalPresenting = sm.renderer.xr.isPresenting;
-    const originalGetSession = sm.renderer.xr.getSession;
-    const originalPanelVisible = sm.vrUIPanel.visible;
-    const originalDollyPosition = sm.dolly.position.clone();
-    const originalDollyRotation = sm.dolly.quaternion.clone();
-    const originalCameraPosition = sm.camera.position.clone();
-    const originalCameraRotation = sm.camera.quaternion.clone();
-    const originalLaserFrame = sm._vrLaserFrame;
-    const originalHandModels = sm.handModels.slice();
-    const hands = [leftHand, rightHand];
-    const originalHands = hands.map(hand => ({
-      joints: hand.joints,
-      visible: hand.visible,
-      children: hand.children.slice()
-    }));
-    const originalHandTracking = [left.userData.isHandTracking, right.userData.isHandTracking];
-    const originalFindTarget = sm._findVRHandGrabTarget;
-    const target = { getWorldPosition: position => position.set(0, 0, -2) };
-    const jointNames = [
-      'wrist',
-      'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip',
-      'index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip',
-      'middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip',
-      'ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal', 'ring-finger-tip',
-      'pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip'
-    ];
-
-    for (let handIndex = 0; handIndex < hands.length; handIndex++) {
-      const hand = hands[handIndex];
-      const baseX = handIndex === 0 ? -0.1 : 0.1;
-      hand.joints = {};
-      hand.visible = true;
-      for (const name of jointNames) {
-        const joint = new Group();
-        joint.visible = true;
-        joint.jointRadius = 0.008;
-        let x = 0;
-        let z = 0;
-        if (name.includes('finger-metacarpal')) {
-          x = name.startsWith('index') ? 0.035
-            : name.startsWith('middle') ? 0.012
-              : name.startsWith('ring') ? -0.013 : -0.035;
-          z = -0.035;
-        } else if (name.startsWith('thumb')) {
-          x = -0.03;
-          z = -0.015 * (name.includes('tip') ? 4 : name.includes('distal') ? 3 : name.includes('proximal') ? 2 : 1);
-        } else if (name.includes('phalanx') || name.endsWith('-tip')) {
-          x = name.startsWith('index') ? 0.035
-            : name.startsWith('middle') ? 0.012
-              : name.startsWith('ring') ? -0.013 : -0.035;
-          z = -0.035 - 0.018 * (name.includes('distal') ? 3 : name.includes('intermediate') ? 2 : name.includes('proximal') ? 1 : 4);
+  await page.addInitScript(() => {
+    localStorage.setItem('space_voyage_onboarding_complete', 'true');
+    localStorage.setItem('space_voyage_gesture_hints_seen', 'true');
+    const session = {};
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async mode => mode === 'immersive-vr',
+        requestSession: async (mode, options) => {
+          window.xrRequest = { mode, options };
+          return session;
         }
-        joint.position.set(baseX + x, 0, -0.5 + z);
-        hand.add(joint);
-        hand.joints[name] = joint;
       }
-      sm._createVRHandModel(handIndex);
-    }
-
-    sm.renderer.xr.isPresenting = true;
-    sm.renderer.xr.getSession = () => ({ inputSources: [] });
-    sm.vrUIPanel.visible = false;
-    sm._vrLaserFrame = 1;
-    sm._vrMovementLastTime = null;
-    sm.dolly.position.set(0, 0, 0);
-    sm.dolly.quaternion.identity();
-    sm.camera.position.set(0, 0, 0);
-    sm.camera.quaternion.identity();
-    left.userData.isHandTracking = true;
-    right.userData.isHandTracking = true;
-    sm._findVRHandGrabTarget = () => target;
-    sm._updateVRHandModels();
-
-    sm.onSelectStart(left, 0);
-    sm.onSelectStart(right, 1);
-    sm.updateXRMovement();
-    for (const joint of Object.values(leftHand.joints)) joint.position.x -= 0.1;
-    for (const joint of Object.values(leftHand.joints)) joint.position.y -= 0.05;
-    for (const joint of Object.values(leftHand.joints)) joint.position.z -= 0.1;
-    for (const joint of Object.values(rightHand.joints)) joint.position.x += 0.15;
-    for (const joint of Object.values(rightHand.joints)) joint.position.y += 0.15;
-    sm.updateXRMovement();
-
-    const handModelsVisible = sm.handModels.every(model =>
-      model?.hand.visible && model.palm.visible && model.bones.some(bone => bone.mesh.visible)
-    );
-    const bothHandsMoved = sm._vrHandGestures.every(gesture => gesture.moved);
-    const targetKeptAsPivot = sm._vrTwoHandGesture.target === target;
-    const dollyMoved = sm.dolly.position.length() > 0.1;
-    const viewRotated = Math.abs(sm.dolly.quaternion.w) < 0.999;
-
-    sm.onSelectEnd(right, 1);
-    sm.onSelectEnd(left, 0);
-    sm._findVRHandGrabTarget = originalFindTarget;
-    sm.renderer.xr.isPresenting = originalPresenting;
-    sm.renderer.xr.getSession = originalGetSession;
-    sm.vrUIPanel.visible = originalPanelVisible;
-    sm._vrLaserFrame = originalLaserFrame;
-    sm._vrMovementLastTime = null;
-    sm._resetVRHandGesture();
-    sm.dolly.position.copy(originalDollyPosition);
-    sm.dolly.quaternion.copy(originalDollyRotation);
-    sm.camera.position.copy(originalCameraPosition);
-    sm.camera.quaternion.copy(originalCameraRotation);
-    left.userData.isHandTracking = originalHandTracking[0];
-    right.userData.isHandTracking = originalHandTracking[1];
-    sm.handModels = originalHandModels;
-    for (let handIndex = 0; handIndex < hands.length; handIndex++) {
-      const hand = hands[handIndex];
-      const original = originalHands[handIndex];
-      for (const child of hand.children.slice()) {
-        if (!original.children.includes(child)) hand.remove(child);
-      }
-      hand.joints = original.joints;
-      hand.visible = original.visible;
-    }
-
-    return { handModelsVisible, bothHandsMoved, targetKeptAsPivot, dollyMoved, viewRotated };
+    });
   });
-
-  expect(result.handModelsVisible).toBe(true);
-  expect(result.bothHandsMoved).toBe(true);
-  expect(result.targetKeptAsPivot).toBe(true);
-  expect(result.dollyMoved).toBe(true);
-  expect(result.viewRotated).toBe(true);
+  await page.goto('/');
+  await page.waitForFunction(() => window.app?._experienceStarted && document.querySelector('#loading')?.classList.contains('hidden'), null, { timeout: 60_000 });
+  await page.evaluate(() => {
+    window.app.sceneManager.renderer.xr.setSession = async session => {
+      window.xrSessionAttached = Boolean(session);
+    };
+  });
+  await page.locator('#VRButton').click();
+  await expect.poll(() => page.evaluate(() => window.xrSessionAttached)).toBe(true);
+  const request = await page.evaluate(() => window.xrRequest);
+  expect(request.mode).toBe('immersive-vr');
+  expect(request.options.optionalFeatures).not.toContain('hand-tracking');
+  expect(request.options.requiredFeatures || []).not.toContain('hand-tracking');
 });
 
 test('XR locomotion displacement is approximately frame-rate independent', async ({ page }, testInfo) => {

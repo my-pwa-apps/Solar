@@ -213,6 +213,7 @@ an interrupted update.
 
 ### VR Mode
 - The headset controls the field of view. Fixed foveation is disabled to avoid a sharp central rectangle surrounded by lower-detail graphics on Quest; this can increase GPU load.
+- Input uses VR controllers; hand tracking and hand-pinch gestures are not enabled.
 - **Left Stick:** Move forward/back/strafe
 - **Right Stick:** Turn left/right, move up/down
 - **Trigger:** Sprint mode

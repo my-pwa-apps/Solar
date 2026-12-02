@@ -81,28 +81,6 @@ export class SceneManager {
  controllerIndex: -1,
  lastPosition: new THREE.Vector3()
  };
- this._vrHandGestures = [0, 1].map((controllerIndex) => ({
- active: false,
- controllerIndex,
- moved: false,
- startPosition: new THREE.Vector3(),
- lastPosition: new THREE.Vector3(),
- startRotation: new THREE.Quaternion(),
- lastRotation: new THREE.Quaternion(),
- target: null
- }));
- this._vrTwoHandGesture = {
- active: false,
- lastMidpoint: new THREE.Vector3(),
- lastLine: new THREE.Vector3(),
- lastDistance: 0,
- target: null
- };
- this.handSpaces = [];
- this.handModels = [];
- this._vrHandJointGeometry = null;
- this._vrHandBoneGeometry = null;
- this._vrHandMaterial = null;
  
  // Pre-allocate reusable objects for VR hot paths (avoid per-frame allocations)
  this._vrRaycaster = new THREE.Raycaster();
@@ -119,26 +97,6 @@ export class SceneManager {
  this._vrPanWorldDelta = new THREE.Vector3();
  this._vrPitchAxis = new THREE.Vector3(1, 0, 0);
  this._vrPitchEuler = new THREE.Euler(0, 0, 0, 'YXZ');
- this._vrHandDelta = new THREE.Vector3();
- this._vrHandMidpoint = new THREE.Vector3();
- this._vrHandLine = new THREE.Vector3();
- this._vrHandLineWorld = new THREE.Vector3();
- this._vrHandRotationDelta = new THREE.Quaternion();
- this._vrHandInverseRotation = new THREE.Quaternion();
- this._vrHandEuler = new THREE.Euler(0, 0, 0, 'YXZ');
- this._vrHandRotationInput = { x: 0, y: 0 };
- this._vrHandBoneStart = new THREE.Vector3();
- this._vrHandBoneEnd = new THREE.Vector3();
- this._vrHandBoneDelta = new THREE.Vector3();
- this._vrHandBoneMidpoint = new THREE.Vector3();
- this._vrHandBoneAxis = new THREE.Vector3(0, 1, 0);
- this._vrHandPalmAcross = new THREE.Vector3();
- this._vrHandPalmAlong = new THREE.Vector3();
- this._vrHandPalmNormal = new THREE.Vector3();
- this._vrHandPalmBasis = new THREE.Matrix4();
- this._vrHandPalmPosition = new THREE.Vector3();
- this._vrHandPivotPosition = new THREE.Vector3();
- this._vrHandPivotOffset = new THREE.Vector3();
  this._vrMoveScratch = new THREE.Vector3(); // For zero-alloc movement additions
  this._vrTurnQuat = new THREE.Quaternion(); // For zero-alloc quaternion turning
  this._vrBillboardPos = new THREE.Vector3(); // For _billboardVRPanel (hot during panel drag)
@@ -442,8 +400,6 @@ export class SceneManager {
  // Initialize XR controllers
  this.controllers = [];
  this.controllerGrips = [];
- this.handSpaces = [];
- this.handModels = [];
  this.lasersVisible = true; // Toggle for laser pointers
  this.vrStarshipMode = false; // Starship mode: 20× speed boost (activated by both triggers)
  this.vrSnapTurn = true; // Snap turn (default on) vs smooth turn — reduces VR sickness
@@ -466,24 +422,17 @@ export class SceneManager {
  for (let i = 0; i < 2; i++) {
  // Controller for pointing/selecting
  const controller = this.renderer.xr.getController(i);
- const handSpace = this.renderer.xr.getHand(i);
- this.dolly.add(handSpace);
- this.handSpaces.push(handSpace);
  controller.addEventListener('selectstart', () => this.onSelectStart(controller, i));
- controller.addEventListener('selectend', () => this.onSelectEnd(controller, i));
+ controller.addEventListener('selectend', () => this.onSelectEnd(controller));
  controller.addEventListener('squeezestart', () => this.onSqueezeStart(controller, i));
  controller.addEventListener('squeezeend', () => this.onSqueezeEnd(controller, i));
  controller.addEventListener('connected', (event) => {
  controller.userData.handedness = event.data?.handedness || (i === 0 ? 'left' : 'right');
- controller.userData.isHandTracking = Boolean(event.data?.hand);
- if (controller.userData.isHandTracking) this._createVRHandModel(i);
  if (DEBUG.VR) console.log(`[XR] Controller ${i} connected: ${controller.userData.handedness}`);
  });
  controller.addEventListener('disconnected', () => {
  controller.userData.handedness = null;
- controller.userData.isHandTracking = false;
  if (this.panState.controllerIndex === i) this.panState.active = false;
- this._resetVRHandGesture(i);
  if (this.grabRotateState.controllerIndex === i) this.grabRotateState.active = false;
  if (DEBUG.VR) console.log(`[XR] Controller ${i} disconnected`);
  });
@@ -565,9 +514,8 @@ export class SceneManager {
  
  vrButton.onclick = async () => {
  try {
- // Hand tracking is optional so controller-only headsets keep working.
  const session = await navigator.xr.requestSession('immersive-vr', {
- optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+ optionalFeatures: ['local-floor', 'bounded-floor']
  });
  await this.renderer.xr.setSession(session);
  } catch (error) {
@@ -668,7 +616,7 @@ export class SceneManager {
  this.scene.background = new THREE.Color(0x000011);
  }
  
- if (DEBUG.enabled || DEBUG.VR) console.log('[VR] Controls: LStick=move, RStick=turn/up/down, LGrip=rotate/tilt, RGrip=pan/zoom (or panel drag), one/two-hand pinch manipulation supported, X=menu, Trigger=select');
+ if (DEBUG.enabled || DEBUG.VR) console.log('[VR] Controls: LStick=move, RStick=turn/up/down, LGrip=rotate/tilt, RGrip=pan/zoom (or panel drag), X=menu, Trigger=select');
 
  // Re-init button-state map for however many input sources exist.
  // Done here (not per-frame) so the hot loop needs no guard.
@@ -682,7 +630,6 @@ export class SceneManager {
  this.grabRotateState.controllerIndex = -1;
  this.panState.active = false;
  this.panState.controllerIndex = -1;
- this._resetVRHandGesture();
  this.vrPanelDrag.active = false;
  this.vrPanelDrag.controllerIndex = -1;
 
@@ -738,7 +685,6 @@ export class SceneManager {
  if (this.grabRotateState) this.grabRotateState.active = false;
  if (this.vrPanelDrag) this.vrPanelDrag.active = false;
  if (this.panState) this.panState.active = false;
- this._resetVRHandGesture();
  this._vrSnapCooldown = [false, false];
  this._vrTriggerPressed = { left: false, right: false };
  this._vrRadialPressElapsed = 0;
@@ -1939,35 +1885,6 @@ this.camera.near = 10.0;
  if (DEBUG.VR) console.log(`[VR] Controller ${index} trigger pressed`);
  controller.userData.selecting = true;
 
- const isHandTapRelease = controller.userData._processHandSelectOnRelease === true;
- controller.userData._processHandSelectOnRelease = false;
- if (controller.userData.isHandTracking && !isHandTapRelease && !this.vrUIPanel?.visible) {
- const gesture = this._vrHandGestures[index];
- if (!gesture) return;
- if (gesture.active) return;
-
- if (this.panState.controllerIndex === index) this.panState.active = false;
- if (this.grabRotateState.controllerIndex === index) this.grabRotateState.active = false;
- gesture.moved = false;
- for (const otherGesture of this._vrHandGestures) {
- if (otherGesture !== gesture && otherGesture.active) {
- otherGesture.moved = true;
- gesture.moved = true;
- }
- }
- gesture.active = true;
- const wrist = this._getVRHandWrist(index);
- const position = wrist?.position || controller.position;
- const rotation = wrist?.quaternion || controller.quaternion;
- gesture.startPosition.copy(position);
- gesture.lastPosition.copy(position);
- gesture.startRotation.copy(rotation);
- gesture.lastRotation.copy(rotation);
- gesture.target = this._findVRHandGrabTarget(controller);
- this.updateVRStatus(`🤚 ${this._tVR('vrHandManipulate','Pinch and move: pan/zoom; twist your wrist: rotate/tilt')}`);
- return;
- }
- 
  // Check if grip button is also held for zoom
  const session = this.renderer.xr.getSession();
  let gripHeld = false;
@@ -2104,26 +2021,12 @@ this.camera.near = 10.0;
  }
  }
  
- onSelectEnd(controller, index) {
+ onSelectEnd(controller) {
  // Handle controller trigger release
  controller.userData.selecting = false;
-
- const gesture = this._vrHandGestures[index];
- if (gesture?.active) {
- const shouldSelect = !gesture.moved;
- gesture.active = false;
- this._vrTwoHandGesture.active = false;
- gesture.target = null;
- if (shouldSelect) {
- controller.userData._processHandSelectOnRelease = true;
- this.onSelectStart(controller, index);
- controller.userData.selecting = false;
- }
- }
  }
  
  onSqueezeStart(controller, index) {
- if (controller.userData.isHandTracking && controller.userData.selecting) return;
  const handedness = controller.userData?.handedness ||
  (index === 0 ? 'left' : 'right');
 
@@ -2167,7 +2070,6 @@ this.camera.near = 10.0;
  }
  
  onSqueezeEnd(controller, index) {
- if (controller.userData.isHandTracking && controller.userData.selecting) return;
  // End panel drag (right grip)
  if (this.vrPanelDrag.active && this.vrPanelDrag.controllerIndex === index) {
  this.vrPanelDrag.active = false;
@@ -2991,174 +2893,10 @@ this.camera.near = 10.0;
  this._vrWarpTravel.add(this._vrMoveScratch);
  }
 
- _createVRHandModel(controllerIndex) {
- const hand = this.handSpaces[controllerIndex];
- if (!hand || this.handModels[controllerIndex] || !hand.joints?.wrist) return;
-
- this._vrHandJointGeometry ||= new THREE.SphereGeometry(1, 10, 8);
- this._vrHandBoneGeometry ||= new THREE.CylinderGeometry(1, 1, 1, 8);
- this._vrHandMaterial ||= new THREE.MeshStandardMaterial({
- color: 0xd7ae98,
- roughness: 0.8,
- metalness: 0,
- emissive: 0x170a06,
- emissiveIntensity: 0.12
- });
-
- const joints = hand.joints;
- const jointMarkers = {};
- for (const [name, joint] of Object.entries(joints)) {
- const marker = new THREE.Mesh(this._vrHandJointGeometry, this._vrHandMaterial);
- marker.name = `hand-joint-${name}`;
- joint.add(marker);
- jointMarkers[name] = marker;
- }
-
- const bonePairs = [
- ['wrist', 'index-finger-metacarpal'],
- ['wrist', 'middle-finger-metacarpal'],
- ['wrist', 'ring-finger-metacarpal'],
- ['wrist', 'pinky-finger-metacarpal'],
- ['thumb-metacarpal', 'thumb-phalanx-proximal'],
- ['thumb-phalanx-proximal', 'thumb-phalanx-distal'],
- ['thumb-phalanx-distal', 'thumb-tip']
- ];
- for (const finger of ['index', 'middle', 'ring', 'pinky']) {
- bonePairs.push(
- [`${finger}-finger-metacarpal`, `${finger}-finger-phalanx-proximal`],
- [`${finger}-finger-phalanx-proximal`, `${finger}-finger-phalanx-intermediate`],
- [`${finger}-finger-phalanx-intermediate`, `${finger}-finger-phalanx-distal`],
- [`${finger}-finger-phalanx-distal`, `${finger}-finger-tip`]
- );
- }
-
- const bones = [];
- for (const [startName, endName] of bonePairs) {
- if (!joints[startName] || !joints[endName]) continue;
- const mesh = new THREE.Mesh(this._vrHandBoneGeometry, this._vrHandMaterial);
- mesh.name = `hand-bone-${startName}`;
- hand.add(mesh);
- bones.push({ mesh, start: joints[startName], end: joints[endName] });
- }
-
- const palm = new THREE.Mesh(this._vrHandJointGeometry, this._vrHandMaterial);
- palm.name = 'hand-palm';
- hand.add(palm);
- this.handModels[controllerIndex] = { hand, jointMarkers, bones, palm };
- }
-
- _updateVRHandModels() {
- for (let controllerIndex = 0; controllerIndex < this.handSpaces.length; controllerIndex++) {
- if (!this.handModels[controllerIndex] && this.controllers[controllerIndex]?.userData.isHandTracking) {
- this._createVRHandModel(controllerIndex);
- }
- const model = this.handModels[controllerIndex];
- if (!model || !model.hand.visible) continue;
-
- for (const name in model.jointMarkers) {
- const marker = model.jointMarkers[name];
- const joint = model.hand.joints[name];
- marker.scale.setScalar(Math.max(joint.jointRadius || 0.006, 0.004));
- }
-
- for (const bone of model.bones) {
- if (!bone.start.visible || !bone.end.visible) {
- bone.mesh.visible = false;
- continue;
- }
- this._vrHandBoneDelta.subVectors(bone.end.position, bone.start.position);
- const length = this._vrHandBoneDelta.length();
- if (length < 0.001) {
- bone.mesh.visible = false;
- continue;
- }
- bone.mesh.visible = true;
- this._vrHandBoneMidpoint.copy(bone.start.position).add(bone.end.position).multiplyScalar(0.5);
- bone.mesh.position.copy(this._vrHandBoneMidpoint);
- bone.mesh.quaternion.setFromUnitVectors(this._vrHandBoneAxis, this._vrHandBoneDelta.multiplyScalar(1 / length));
- const radius = Math.max(Math.min(bone.start.jointRadius || 0.006, 0.009) * 0.65, 0.003);
- bone.mesh.scale.set(radius, length, radius);
- }
-
- const wrist = model.hand.joints.wrist;
- const index = model.hand.joints['index-finger-metacarpal'];
- const middle = model.hand.joints['middle-finger-metacarpal'];
- const pinky = model.hand.joints['pinky-finger-metacarpal'];
- if (!wrist?.visible || !index?.visible || !middle?.visible || !pinky?.visible) {
- model.palm.visible = false;
- continue;
- }
-
- model.palm.visible = true;
- this._vrHandPalmPosition.copy(wrist.position).add(index.position).add(pinky.position).multiplyScalar(1 / 3);
- model.palm.position.copy(this._vrHandPalmPosition);
- this._vrHandPalmAlong.subVectors(middle.position, wrist.position);
- this._vrHandPalmAcross.subVectors(pinky.position, index.position);
- const palmLength = this._vrHandPalmAlong.length();
- const palmWidth = this._vrHandPalmAcross.length();
- if (palmLength < 0.001 || palmWidth < 0.001) {
- model.palm.visible = false;
- continue;
- }
- this._vrHandPalmAlong.multiplyScalar(1 / palmLength);
- this._vrHandPalmAcross.multiplyScalar(1 / palmWidth);
- this._vrHandPalmNormal.crossVectors(this._vrHandPalmAlong, this._vrHandPalmAcross).normalize();
- this._vrHandPalmBasis.makeBasis(this._vrHandPalmAcross, this._vrHandPalmNormal, this._vrHandPalmAlong);
- model.palm.quaternion.setFromRotationMatrix(this._vrHandPalmBasis);
- model.palm.scale.set(palmWidth * 0.55, palmWidth * 0.2, palmLength * 0.62);
- }
- }
-
- _resetVRHandGesture(controllerIndex = -1) {
- for (const gesture of this._vrHandGestures) {
- if (controllerIndex !== -1 && gesture.controllerIndex !== controllerIndex) continue;
- gesture.active = false;
- gesture.moved = false;
- gesture.target = null;
- }
- this._vrTwoHandGesture.active = false;
- this._vrTwoHandGesture.target = null;
- }
-
- _getVRHandWrist(controllerIndex) {
- const wrist = this.handSpaces[controllerIndex]?.joints?.wrist;
- return wrist?.visible ? wrist : null;
- }
-
- _findVRHandGrabTarget(controller) {
- const app = window.app || this;
- const module = app.solarSystemModule;
- const pickPool = module?.pickableObjects?.length ? module.pickableObjects : this.scene.children;
- this._vrRaycaster.camera = this.camera;
- this._vrTempMatrix.identity().extractRotation(controller.matrixWorld);
- this._vrRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
- this._vrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(this._vrTempMatrix);
- const intersections = this._vrRaycaster.intersectObjects(pickPool, true);
-
- for (const intersection of intersections) {
- let node = intersection.object;
- while (node && node !== this.scene) {
- if (node.visible === false) break;
- if (node.userData?.name) return node;
- node = node.parent;
- }
- }
- return module?.focusedObject || null;
- }
-
- _applyDollyRotation(rotation, pivotTarget = null) {
- if (pivotTarget?.getWorldPosition) {
- pivotTarget.getWorldPosition(this._vrHandPivotPosition);
- this._vrHandPivotOffset.subVectors(this.dolly.position, this._vrHandPivotPosition).applyQuaternion(rotation);
- this.dolly.position.copy(this._vrHandPivotPosition).add(this._vrHandPivotOffset);
- }
- this.dolly.quaternion.premultiply(rotation);
- }
-
- _applyVRGrabRotation(delta, rotationSensitivity = 2.5, pivotTarget = null) {
+ _applyVRGrabRotation(delta, rotationSensitivity = 2.5) {
  if (Math.abs(delta.x) > 1e-6) {
  this._vrTurnQuat.setFromAxisAngle(this._vrUpVector, -delta.x * rotationSensitivity);
- this._applyDollyRotation(this._vrTurnQuat, pivotTarget);
+ this.dolly.quaternion.premultiply(this._vrTurnQuat);
  }
 
  if (Math.abs(delta.y) > 1e-6) {
@@ -3172,115 +2910,9 @@ this.camera.near = 10.0;
  if (Math.abs(pitchDelta) > 1e-6) {
  this._vrPitchAxis.set(1, 0, 0).applyQuaternion(this.dolly.quaternion).normalize();
  this._vrTurnQuat.setFromAxisAngle(this._vrPitchAxis, pitchDelta);
- this._applyDollyRotation(this._vrTurnQuat, pivotTarget);
+ this.dolly.quaternion.premultiply(this._vrTurnQuat);
  }
  }
- }
-
- _updateVRHandGestures() {
- const first = this._vrHandGestures[0];
- const second = this._vrHandGestures[1];
- const activeCount = Number(first.active) + Number(second.active);
- const pair = this._vrTwoHandGesture;
- if (activeCount === 0) {
- pair.active = false;
- return;
- }
-
- if (activeCount === 1) {
- pair.active = false;
- const gesture = first.active ? first : second;
- const wrist = this._getVRHandWrist(gesture.controllerIndex);
- const controller = this.controllers[gesture.controllerIndex];
- const position = wrist?.position || controller?.position;
- const rotation = wrist?.quaternion || controller?.quaternion;
- if (!position || !rotation) return;
-
- if (!gesture.moved &&
- position.distanceToSquared(gesture.startPosition) <= 0.0009 &&
- Math.abs(rotation.dot(gesture.startRotation)) >= 0.997) {
- gesture.lastPosition.copy(position);
- gesture.lastRotation.copy(rotation);
- return;
- }
- gesture.moved = true;
-
- this._vrHandDelta.subVectors(position, gesture.lastPosition);
- this._applyVRPanDelta(this._vrHandDelta);
- this._vrHandRotationDelta.copy(rotation)
- .multiply(this._vrHandInverseRotation.copy(gesture.lastRotation).invert());
- this._vrHandEuler.setFromQuaternion(this._vrHandRotationDelta, 'YXZ');
- this._vrHandRotationInput.x = this._vrHandEuler.y;
- this._vrHandRotationInput.y = this._vrHandEuler.x;
- this._applyVRGrabRotation(this._vrHandRotationInput, 1, gesture.target);
- gesture.lastPosition.copy(position);
- gesture.lastRotation.copy(rotation);
- return;
- }
-
- const firstWrist = this._getVRHandWrist(first.controllerIndex);
- const secondWrist = this._getVRHandWrist(second.controllerIndex);
- const firstController = this.controllers[first.controllerIndex];
- const secondController = this.controllers[second.controllerIndex];
- const firstPosition = firstWrist?.position || firstController?.position;
- const secondPosition = secondWrist?.position || secondController?.position;
- if (!firstPosition || !secondPosition) return;
-
- this._vrHandMidpoint.addVectors(firstPosition, secondPosition).multiplyScalar(0.5);
- this._vrHandLine.subVectors(secondPosition, firstPosition);
- const distance = this._vrHandLine.length();
- this._vrHandLineWorld.copy(this._vrHandLine).applyQuaternion(this.dolly.quaternion);
- if (this._vrHandLineWorld.lengthSq() > 1e-8) this._vrHandLineWorld.normalize();
-
- if (!pair.active) {
- pair.active = true;
- pair.lastMidpoint.copy(this._vrHandMidpoint);
- pair.lastLine.copy(this._vrHandLineWorld);
- pair.lastDistance = distance;
- pair.target = first.target === second.target ? first.target : null;
- first.lastPosition.copy(firstPosition);
- second.lastPosition.copy(secondPosition);
- first.lastRotation.copy(firstWrist?.quaternion || firstController.quaternion);
- second.lastRotation.copy(secondWrist?.quaternion || secondController.quaternion);
- return;
- }
-
- this._vrHandDelta.subVectors(this._vrHandMidpoint, pair.lastMidpoint);
- this._applyVRPanDelta(this._vrHandDelta);
- const distanceDelta = distance - pair.lastDistance;
- this._vrMoveScratch.copy(this._vrViewForward).multiplyScalar(-distanceDelta * 12);
- this.dolly.position.add(this._vrMoveScratch);
- this._vrWarpTravel.add(this._vrMoveScratch);
-
- if (pair.lastLine.lengthSq() > 1e-8 && this._vrHandLineWorld.lengthSq() > 1e-8) {
- this._vrHandRotationDelta.setFromUnitVectors(pair.lastLine, this._vrHandLineWorld);
- this._vrHandEuler.setFromQuaternion(this._vrHandRotationDelta, 'YXZ');
- this._vrHandRotationInput.x = this._vrHandEuler.y;
- this._vrHandRotationInput.y = this._vrHandEuler.x;
- this._applyVRGrabRotation(this._vrHandRotationInput, 1, pair.target);
- }
-
- if (this._vrHandDelta.lengthSq() > 0.0009 || Math.abs(distanceDelta) > 0.03) {
- first.moved = true;
- second.moved = true;
- }
- for (let handIndex = 0; handIndex < 2; handIndex++) {
- const gesture = this._vrHandGestures[handIndex];
- const wrist = this._getVRHandWrist(gesture.controllerIndex);
- const controller = this.controllers[gesture.controllerIndex];
- const position = wrist?.position || controller?.position;
- const rotation = wrist?.quaternion || controller?.quaternion;
- if (!position || !rotation) continue;
- if (position.distanceToSquared(gesture.startPosition) > 0.0009 ||
- Math.abs(rotation.dot(gesture.startRotation)) < 0.997) {
- gesture.moved = true;
- }
- gesture.lastPosition.copy(position);
- gesture.lastRotation.copy(rotation);
- }
- pair.lastMidpoint.copy(this._vrHandMidpoint);
- pair.lastLine.copy(this._vrHandLineWorld);
- pair.lastDistance = distance;
  }
 
  _updateVRPanGesture(state) {
@@ -3574,18 +3206,16 @@ this.camera.near = 10.0;
  }
  
  // ============================================
- // GRAB / PINCH GESTURES
+ // CONTROLLER GRIP GESTURES
  // ============================================
  this.camera.getWorldQuaternion(this._vrViewQuaternion);
  this._vrViewRight.set(1, 0, 0).applyQuaternion(this._vrViewQuaternion).normalize();
  this._vrViewUp.set(0, 1, 0).applyQuaternion(this._vrViewQuaternion).normalize();
  this._vrViewForward.set(0, 0, -1).applyQuaternion(this._vrViewQuaternion).normalize();
 
- this._updateVRHandModels();
  if (this.panState.active) {
  this._updateVRPanGesture(this.panState);
  }
- this._updateVRHandGestures();
  if (this.grabRotateState.active) {
  this._updateVRRotationGesture(this.grabRotateState);
  }
