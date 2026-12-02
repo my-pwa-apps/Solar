@@ -1,6 +1,6 @@
 const translations = {
   "spacecraftModelSetting": "Aspecto de las naves espaciales",
-  "spacecraftModelDescription": "Solo ISS, Hubble y Voyager. Automático mantiene formas procedurales en móviles y dispositivos de baja potencia. Los modelos importados usan más memoria y se cargan al seleccionarlos; si la descarga falla, se mantienen las formas procedurales.",
+  "spacecraftModelDescription": "Solo ISS, Hubble y Voyager. Automático usa modelos importados en VR, pero mantiene formas procedurales en otros móviles y dispositivos de baja potencia. Los modelos usan más memoria y se cargan al seleccionarlos; si la descarga falla, se mantienen las formas procedurales.",
   "spacecraftModelAuto": "Automático (según el dispositivo)",
   "spacecraftModelImported": "Modelos importados (más detalle)",
   "spacecraftModelProcedural": "Procedural (ligero)",

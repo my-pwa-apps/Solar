@@ -264,6 +264,7 @@ export class SolarSystemModule {
  const modelMode = safeGetItem('spacecraftModelMode') || 'auto';
  if (!SPACECRAFT_MODEL_MODES.includes(modelMode)) console.warn('[Models] Invalid saved spacecraft model mode:', modelMode);
  this.spacecraftModelMode = SPACECRAFT_MODEL_MODES.includes(modelMode) ? modelMode : 'auto';
+ this._vrSpacecraftModelsActive = false;
  this._spacecraftModelAssets = new Map();
  this._spacecraftModelGeneration = 0;
 
@@ -8864,7 +8865,16 @@ createHyperrealisticHubble(satData) {
 
  _useImportedSpacecraftModels() {
  return this.spacecraftModelMode === 'imported' ||
- (this.spacecraftModelMode === 'auto' && !IS_MOBILE && !IS_LOW_POWER);
+ (this.spacecraftModelMode === 'auto' && (this._vrSpacecraftModelsActive || (!IS_MOBILE && !IS_LOW_POWER)));
+ }
+
+ setVRSpacecraftModelsActive(active) {
+ const wasEnabled = this._useImportedSpacecraftModels();
+ this._vrSpacecraftModelsActive = active;
+ const isEnabled = this._useImportedSpacecraftModels();
+ if (wasEnabled === isEnabled) return;
+ if (!isEnabled) this._clearSpacecraftModels();
+ else if (this.focusedObject) this._loadSpacecraftModel(this.focusedObject);
  }
 
  setSpacecraftModelMode(mode) {

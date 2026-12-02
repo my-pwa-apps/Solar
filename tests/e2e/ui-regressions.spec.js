@@ -129,6 +129,128 @@ test('spacecraft preference wins over late loads and failed media can retry', as
   expect(cleanup).toEqual({ assets: 0, objects: 0 });
 });
 
+test('Quest VR automatically loads spacecraft models without changing the saved preference', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'The Quest user agent is simulated explicitly.');
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 12; Quest 3) OculusBrowser' });
+    Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, value: 2 });
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: async () => true,
+        requestSession: async mode => ({ mode, environmentBlendMode: mode === 'immersive-ar' ? 'alpha-blend' : 'opaque' })
+      }
+    });
+  });
+  await setupPage(page);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/models/spacecraft/iss.glb', async route => {
+    await pending;
+    await route.continue();
+  });
+  await page.evaluate(async () => {
+    const THREE = await import('three');
+    const { SceneManager } = await import('/src/modules/SceneManager.js');
+    const { SolarSystemModule } = await import('/src/modules/SolarSystemModule.js');
+    const solar = new SolarSystemModule(null);
+    solar.spacecraftModelMode = 'auto';
+    const craft = new THREE.Group();
+    craft.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()));
+    craft.userData = { nameKey: 'iss', name: 'ISS', actualSize: 1 };
+    solar._addSpacecraftLOD(craft);
+    solar.focusedObject = craft;
+
+    const xr = new THREE.EventDispatcher();
+    xr.isPresenting = false;
+    xr.setReferenceSpaceType = () => {};
+    xr.getController = () => new THREE.Group();
+    xr.getControllerGrip = () => new THREE.Group();
+    xr.getSession = () => xr.session;
+    xr.setSession = async session => {
+      xr.session = session;
+      xr.isPresenting = true;
+      xr.dispatchEvent({ type: 'sessionstart' });
+    };
+    xr.endSession = () => {
+      xr.isPresenting = false;
+      xr.dispatchEvent({ type: 'sessionend' });
+      xr.session = null;
+    };
+    const originalInit = SceneManager.prototype.init;
+    SceneManager.prototype.init = () => {};
+    const sm = new SceneManager();
+    SceneManager.prototype.init = originalInit;
+    sm.renderer = { xr };
+    sm.controls = { target: new THREE.Vector3(), update() {} };
+    document.body.insertAdjacentHTML('beforeend', '<div id="vr-button"></div><div id="ar-button"></div>');
+    window.app = { sceneManager: sm, solarSystemModule: solar };
+    window.modelSolar = solar;
+    window.modelCraft = craft;
+    window.xrFake = xr;
+    sm.setupXR();
+  });
+
+  await expect(page.locator('#VRButton')).toBeVisible();
+  await expect(page.locator('#ARButton')).toBeVisible();
+  const savedBeforeVR = await page.evaluate(() => localStorage.getItem('spacecraftModelMode'));
+  expect(await page.evaluate(() => window.modelSolar._useImportedSpacecraftModels())).toBe(false);
+  await page.locator('#ARButton').click();
+  expect(await page.evaluate(() => window.modelSolar._useImportedSpacecraftModels())).toBe(false);
+  await page.evaluate(() => window.xrFake.endSession());
+
+  const requested = page.waitForRequest('**/models/spacecraft/iss.glb');
+  await page.locator('#VRButton').click();
+  await requested;
+  expect(await page.evaluate(() => ({
+    enabled: window.modelSolar._useImportedSpacecraftModels(),
+    mode: window.modelSolar.spacecraftModelMode,
+    status: window.modelCraft.userData.modelState.status
+  }))).toEqual({ enabled: true, mode: 'auto', status: 'loading' });
+  expect(await page.evaluate(() => localStorage.getItem('spacecraftModelMode'))).toBe(savedBeforeVR);
+  const loading = page.evaluate(() => {
+    window.modelPending = window.modelCraft.userData.modelState.promise;
+    window.xrFake.endSession();
+  });
+  await loading;
+  release();
+  await page.evaluate(() => window.modelPending);
+  expect(await page.evaluate(() => ({
+    enabled: window.modelSolar._useImportedSpacecraftModels(),
+    state: window.modelCraft.userData.modelState ?? null,
+    assets: window.modelSolar._spacecraftModelAssets.size
+  }))).toEqual({ enabled: false, state: null, assets: 0 });
+
+  await page.unroute('**/models/spacecraft/iss.glb');
+  await page.locator('#VRButton').click();
+  await expect.poll(() => page.evaluate(() => window.modelCraft.userData.modelState?.status), { timeout: 30_000 }).toBe('ready');
+  await page.evaluate(() => window.modelSolar.setSpacecraftModelMode('procedural'));
+  expect(await page.evaluate(() => ({
+    enabled: window.modelSolar._useImportedSpacecraftModels(),
+    state: window.modelCraft.userData.modelState ?? null,
+    visible: window.modelCraft.userData.lod.detail.children.every(child => child.visible)
+  }))).toEqual({ enabled: false, state: null, visible: true });
+  await page.evaluate(() => window.modelSolar.setSpacecraftModelMode('auto'));
+  await expect.poll(() => page.evaluate(() => window.modelCraft.userData.modelState?.status), { timeout: 30_000 }).toBe('ready');
+  await page.evaluate(() => window.xrFake.endSession());
+  expect(await page.evaluate(() => ({
+    enabled: window.modelSolar._useImportedSpacecraftModels(),
+    mode: window.modelSolar.spacecraftModelMode,
+    state: window.modelCraft.userData.modelState ?? null
+  }))).toEqual({ enabled: false, mode: 'auto', state: null });
+  await page.evaluate(() => window.modelSolar.setSpacecraftModelMode('procedural'));
+  await page.locator('#VRButton').click();
+  expect(await page.evaluate(() => window.modelSolar._useImportedSpacecraftModels())).toBe(false);
+  await page.evaluate(() => window.modelSolar.setSpacecraftModelMode('imported'));
+  await expect.poll(() => page.evaluate(() => window.modelCraft.userData.modelState?.status), { timeout: 30_000 }).toBe('ready');
+  await page.evaluate(() => window.xrFake.endSession());
+  expect(await page.evaluate(() => ({
+    enabled: window.modelSolar._useImportedSpacecraftModels(),
+    mode: window.modelSolar.spacecraftModelMode,
+    status: window.modelCraft.userData.modelState?.status
+  }))).toEqual({ enabled: true, mode: 'imported', status: 'ready' });
+});
+
 test('fatal recovery traps summary focus and makes the background inert', async ({ page }) => {
   await setupPage(page);
   await page.evaluate(async () => {

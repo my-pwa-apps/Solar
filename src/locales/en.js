@@ -1,6 +1,6 @@
 const translations = {
   "spacecraftModelSetting": "Spacecraft appearance",
-  "spacecraftModelDescription": "ISS, Hubble and Voyager only. Automatic keeps mobile and low-power devices procedural. Imported models use more memory and load on selection; failed downloads keep procedural shapes.",
+  "spacecraftModelDescription": "ISS, Hubble and Voyager only. Automatic uses imported models in VR, but keeps other mobile and low-power devices procedural. Models use more memory and load on selection; failed downloads keep procedural shapes.",
   "spacecraftModelAuto": "Automatic (device-aware)",
   "spacecraftModelImported": "Imported models (higher detail)",
   "spacecraftModelProcedural": "Procedural (lightweight)",

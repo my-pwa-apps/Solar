@@ -1,6 +1,6 @@
 const translations = {
   "spacecraftModelSetting": "Apparence des véhicules spatiaux",
-  "spacecraftModelDescription": "ISS, Hubble et Voyager uniquement. Le mode automatique conserve les formes procédurales sur mobile et les appareils peu puissants. Les modèles importés utilisent plus de mémoire et se chargent à la sélection ; en cas d'échec, les formes procédurales restent visibles.",
+  "spacecraftModelDescription": "ISS, Hubble et Voyager uniquement. Le mode automatique utilise les modèles importés en VR, mais conserve les formes procédurales sur les autres appareils mobiles ou peu puissants. Les modèles utilisent plus de mémoire et se chargent à la sélection ; en cas d'échec, les formes procédurales restent visibles.",
   "spacecraftModelAuto": "Automatique (selon l'appareil)",
   "spacecraftModelImported": "Modèles importés (plus détaillés)",
   "spacecraftModelProcedural": "Procédural (léger)",

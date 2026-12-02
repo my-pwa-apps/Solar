@@ -59,6 +59,7 @@ export class SceneManager {
  );
  this.renderer = null;
  this.controls = null;
+ this._xrSessionMode = null;
  this.raycaster = new THREE.Raycaster();
  this.raycaster.layers.enable(1);
  this.lights = {};
@@ -520,8 +521,10 @@ export class SceneManager {
  const session = await navigator.xr.requestSession('immersive-vr', {
  optionalFeatures: ['local-floor', 'bounded-floor']
  });
+ this._xrSessionMode = 'immersive-vr';
  await this.renderer.xr.setSession(session);
  } catch (error) {
+ this._xrSessionMode = null;
  if (DEBUG && DEBUG.enabled) console.error('[VR] Failed to start VR session:', error);
  console.warn('Could not enter VR mode: ' + error.message);
  }
@@ -564,8 +567,10 @@ export class SceneManager {
  const session = await navigator.xr.requestSession('immersive-ar', {
  optionalFeatures: ['local-floor', 'bounded-floor', 'dom-overlay', 'hit-test']
  });
+ this._xrSessionMode = 'immersive-ar';
  await this.renderer.xr.setSession(session);
  } catch (error) {
+ this._xrSessionMode = null;
  if (DEBUG && DEBUG.enabled) console.error('[AR] Failed to start AR session:', error);
  console.warn('Could not enter AR mode: ' + error.message);
  }
@@ -585,6 +590,7 @@ export class SceneManager {
  try {
  const session = this.renderer.xr.getSession();
  if (DEBUG.VR) console.log(`[XR] Session started: ${session.mode}`);
+ window.app?.solarSystemModule?.setVRSpacecraftModelsActive(this._xrSessionMode === 'immersive-vr');
  document.body.classList.add('xr-active');
  
  // Save desktop camera state so we can restore it after the session ends.
@@ -657,6 +663,8 @@ export class SceneManager {
  // Handle XR session end
  this.renderer.xr.addEventListener('sessionend', () => {
  if (DEBUG.enabled || DEBUG.VR) console.log('[XR] Session ended');
+ this._xrSessionMode = null;
+ window.app?.solarSystemModule?.setVRSpacecraftModelsActive(false);
  document.body.classList.remove('xr-active');
  
  // Return dolly to origin so desktop camera world == camera local

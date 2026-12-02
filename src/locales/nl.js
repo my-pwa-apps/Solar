@@ -1,6 +1,6 @@
 const translations = {
   "spacecraftModelSetting": "Weergave van ruimtevaartuigen",
-  "spacecraftModelDescription": "Alleen ISS, Hubble en Voyager. Automatisch gebruikt procedurele vormen op mobiele en energiezuinige apparaten. Geïmporteerde modellen gebruiken meer geheugen en laden bij selectie; bij een mislukte download blijven procedurele vormen zichtbaar.",
+  "spacecraftModelDescription": "Alleen ISS, Hubble en Voyager. Automatisch gebruikt geïmporteerde modellen in VR, maar procedurele vormen op andere mobiele en energiezuinige apparaten. Modellen gebruiken meer geheugen en laden bij selectie; bij een mislukte download blijven procedurele vormen zichtbaar.",
   "spacecraftModelAuto": "Automatisch (apparaatafhankelijk)",
   "spacecraftModelImported": "Geïmporteerde modellen (meer detail)",
   "spacecraftModelProcedural": "Procedureel (lichtgewicht)",
