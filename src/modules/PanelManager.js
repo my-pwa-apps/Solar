@@ -214,6 +214,8 @@ export class PanelManager {
      * Apply CSS default positioning with constraints
      */
     applyCSSDefaults(panelElement) {
+        const footer = document.getElementById('main-footer');
+        if (footer) document.documentElement.style.setProperty('--footer-height', `${footer.getBoundingClientRect().height + 12}px`);
         const rect = panelElement.getBoundingClientRect();
         // If the panel has not been laid out yet or is right-anchored by CSS,
         // leave CSS positioning untouched until the user actually drags it.

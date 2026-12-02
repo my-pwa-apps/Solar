@@ -7,6 +7,7 @@ yarn.lock
 
 # Build outputs
 dist/
+!vendor/xr-input-profiles/dist/
 build/
 !vendor/three@0.186.1/build/
 !vendor/three@0.186.1/build/three.module.js

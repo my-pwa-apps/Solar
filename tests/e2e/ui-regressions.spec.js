@@ -34,6 +34,141 @@ async function setupPage(page) {
   `);
 }
 
+test('controller profiles load their local textured model under the app CSP', async ({ page }) => {
+  const errors = [];
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await setupPage(page);
+  const csp = appHtml.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+  await page.evaluate(async csp => {
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content = csp;
+    document.head.append(meta);
+    const THREE = await import('three');
+    const { XRControllerModelFactory } = await import('three/addons/webxr/XRControllerModelFactory.js');
+    window.testGrip = new THREE.Group();
+    const factory = new XRControllerModelFactory().setPath('./vendor/xr-input-profiles/dist/profiles');
+    window.testControllerModel = factory.createControllerModel(window.testGrip);
+    window.testGrip.add(window.testControllerModel);
+    window.testGrip.dispatchEvent({
+      type: 'connected',
+      data: { handedness: 'right', targetRayMode: 'tracked-pointer', profiles: ['oculus-touch-v3'], gamepad: { axes: [0, 0, 0, 0], buttons: [] } }
+    });
+  }, csp);
+  await expect.poll(() => page.evaluate(() => window.testControllerModel.children.length)).toBeGreaterThan(0);
+  const textured = await page.evaluate(() => {
+    let count = 0;
+    window.testControllerModel.traverse(child => { if (child.isMesh && child.material.map?.image?.width) count++; });
+    return count;
+  });
+  expect(textured).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('spacecraft preference wins over late loads and failed media can retry', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'hardwareConcurrency', { value: 2 }));
+  await setupPage(page);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/models/spacecraft/iss.glb', async route => {
+    await pending;
+    await route.continue();
+  });
+  const requested = page.waitForRequest('**/models/spacecraft/iss.glb');
+  const automatic = await page.evaluate(async () => {
+    const THREE = await import('three');
+    const { SolarSystemModule } = await import('/src/modules/SolarSystemModule.js');
+    const solar = new SolarSystemModule(null);
+    const craft = new THREE.Group();
+    craft.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()));
+    craft.userData = { nameKey: 'iss', name: 'ISS', actualSize: 1 };
+    solar._addSpacecraftLOD(craft);
+    solar.objects.push(craft);
+    solar.focusedObject = craft;
+    window.modelSolar = solar;
+    window.modelCraft = craft;
+    const automatic = solar._useImportedSpacecraftModels();
+    solar.setSpacecraftModelMode('imported');
+    window.modelPending = craft.userData.modelState.promise;
+    return automatic;
+  });
+  expect(automatic).toBe(false);
+  await requested;
+  await page.evaluate(() => window.modelSolar.setSpacecraftModelMode('procedural'));
+  release();
+  await page.evaluate(() => window.modelPending);
+  expect(await page.evaluate(() => ({
+    state: window.modelCraft.userData.modelState ?? null,
+    assets: window.modelSolar._spacecraftModelAssets.size,
+    proceduralVisible: window.modelCraft.userData.lod.detail.children.every(child => child.visible)
+  }))).toEqual({ state: null, assets: 0, proceduralVisible: true });
+
+  await page.unroute('**/models/spacecraft/iss.glb');
+  await page.route('**/models/spacecraft/iss.glb', route => route.abort());
+  const failure = await page.evaluate(async () => {
+    window.modelSolar.setSpacecraftModelMode('imported');
+    await window.modelCraft.userData.modelState.promise;
+    return {
+      status: window.modelCraft.userData.modelState.status,
+      visible: window.modelCraft.userData.lod.detail.children.every(child => child.visible),
+      assets: window.modelSolar._spacecraftModelAssets.size
+    };
+  });
+  expect(failure).toEqual({ status: 'fallback', visible: true, assets: 0 });
+  await page.unroute('**/models/spacecraft/iss.glb');
+  const retry = await page.evaluate(async () => {
+    await window.modelSolar._loadSpacecraftModel(window.modelCraft);
+    return window.modelCraft.userData.modelState.status;
+  });
+  expect(retry).toBe('ready');
+  const cleanup = await page.evaluate(async () => {
+    const THREE = await import('three');
+    window.modelSolar.cleanup(new THREE.Scene());
+    return { assets: window.modelSolar._spacecraftModelAssets.size, objects: window.modelSolar.objects.length };
+  });
+  expect(cleanup).toEqual({ assets: 0, objects: 0 });
+});
+
+test('fatal recovery traps summary focus and makes the background inert', async ({ page }) => {
+  await setupPage(page);
+  await page.evaluate(async () => {
+    const { showFatalError } = await import('/src/modules/FatalError.js');
+    showFatalError(new Error('Recovery focus regression'));
+  });
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.locator('summary')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.locator('button').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  expect(await page.locator('#outside').evaluate(element => element.inert)).toBe(true);
+});
+
+test('native recovery closes texture database connections in this and another tab', async ({ page, context }) => {
+  await setupPage(page);
+  const openCache = async target => target.evaluate(async () => {
+    const { TEXTURE_CACHE } = await import('/src/modules/TextureCache.js');
+    await TEXTURE_CACHE.initPromise;
+    if (!TEXTURE_CACHE.db) throw new Error('Expected a real open texture database');
+    window.testTextureCache = TEXTURE_CACHE;
+  });
+  await openCache(page);
+  const other = await context.newPage();
+  await other.goto('/robots.txt');
+  await other.addScriptTag({ type: 'importmap', content: importMap });
+  await openCache(other);
+  const result = await page.evaluate(async () => {
+    const { clearPWAOwnedStorage } = await import('/src/modules/PWAStorage.js');
+    return clearPWAOwnedStorage({ serviceWorkerContainer: null, cacheStorage: null });
+  });
+  expect(result).toEqual([]);
+  expect(await page.evaluate(() => window.testTextureCache.db)).toBeNull();
+  expect(await other.evaluate(() => window.testTextureCache.db)).toBeNull();
+  await other.close();
+});
+
 test('modal tab order excludes hidden controls and restores nested focus', async ({ page }) => {
   await setupPage(page);
   await page.evaluate(async () => {

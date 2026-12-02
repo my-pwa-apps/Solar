@@ -1,7 +1,7 @@
 // Space Voyage - Service Worker
-// Version 2.10.333
+// Version 2.10.340
 
-const CACHE_VERSION = '2.10.333';
+const CACHE_VERSION = '2.10.340';
 const CACHE_NAME = `space-voyage-v${CACHE_VERSION}`;
 const RUNTIME_CACHE = `space-voyage-runtime-v${CACHE_VERSION}`;
 const IMAGE_CACHE = `space-voyage-images-v${CACHE_VERSION}`;
@@ -62,6 +62,7 @@ const CORE_CACHE_FILES = [
   './vendor/three@0.186.1/examples/jsm/controls/OrbitControls.js',
   './vendor/three@0.186.1/examples/jsm/libs/motion-controllers.module.js',
   './vendor/three@0.186.1/examples/jsm/loaders/GLTFLoader.js',
+  './vendor/three@0.186.1/examples/jsm/loaders/DRACOLoader.js',
   './vendor/three@0.186.1/examples/jsm/postprocessing/EffectComposer.js',
   './vendor/three@0.186.1/examples/jsm/postprocessing/MaskPass.js',
   './vendor/three@0.186.1/examples/jsm/postprocessing/OutputPass.js',
@@ -82,6 +83,34 @@ const CORE_CACHE_FILES = [
 // Icons and textures — cached best-effort. A single missing or oversized asset
 // degrades one object's appearance; it must never break the whole install.
 const ASSET_CACHE_FILES = [
+  './ATTRIBUTION.md',
+  './vendor/three@0.186.1/LICENSE',
+  './vendor/xr-input-profiles/LICENSE.md',
+  './vendor/xr-input-profiles/README.md',
+  './vendor/xr-input-profiles/dist/profiles/profilesList.json',
+  './vendor/xr-input-profiles/dist/profiles/generic-trigger/profile.json',
+  './vendor/xr-input-profiles/dist/profiles/generic-trigger/left.glb',
+  './vendor/xr-input-profiles/dist/profiles/generic-trigger/right.glb',
+  './vendor/xr-input-profiles/dist/profiles/generic-trigger/none.glb',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/profile.json',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/left.glb',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/right.glb',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/profile.json',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/left.glb',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/right.glb',
+  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/profile.json',
+  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/left.glb',
+  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/right.glb',
+  './models/spacecraft/hubble.glb',
+  './models/spacecraft/iss.glb',
+  './models/spacecraft/voyager.glb',
+  './vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
+  './vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js',
+  './vendor/three@0.186.1/examples/jsm/libs/draco/LICENSE',
+  './vendor/three@0.186.1/examples/jsm/libs/draco/README.md',
+  './textures/planets/mars_2k.webp',
+  './textures/moons/io_1k.webp',
+  './textures/moons/ganymede_1k.webp',
   './icons/windows11/Square44x44Logo.altform-unplated_targetsize-16.png',
   './icons/windows11/Square44x44Logo.altform-unplated_targetsize-24.png',
   './icons/windows11/Square44x44Logo.altform-unplated_targetsize-32.png',
@@ -185,7 +214,10 @@ self.addEventListener('install', (event) => {
         });
         
         // Notify clients that a new SW is installed and waiting
-        broadcastMessage({ type: 'SW_INSTALLED', version: CACHE_VERSION });
+        broadcastMessage({
+          type: 'SW_INSTALLED', version: CACHE_VERSION,
+          optionalMissing: assetResults.filter(result => result.status === 'rejected').length
+        });
         // Do NOT call self.skipWaiting() here — let the client show the
         // update notification first; skipWaiting is triggered via the
         // SKIP_WAITING message when the user clicks "Update".
@@ -471,6 +503,31 @@ async function trimCache(cacheName, maxItems) {
 
 // Handle messages from the client
 self.addEventListener('message', (event) => {
+  if (event.data?.type === 'GET_OFFLINE_STATUS' || event.data?.type === 'RETRY_OFFLINE_CACHE') {
+    event.waitUntil((async () => {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        if (event.data.type === 'RETRY_OFFLINE_CACHE') {
+          const results = await Promise.allSettled(STATIC_CACHE_FILES.map(async (url) => {
+            if (!(await cache.match(url))) await cache.add(url);
+          }));
+          results.forEach((result, index) => {
+            if (result.status === 'rejected') console.warn('[SW] Offline retry failed:', STATIC_CACHE_FILES[index], result.reason);
+          });
+        }
+        const present = await Promise.all(STATIC_CACHE_FILES.map(url => cache.match(url)));
+        const message = {
+          type: 'SW_CACHE_STATUS', version: CACHE_VERSION,
+          requiredMissing: present.slice(0, CORE_CACHE_FILES.length).filter(value => !value).length,
+          optionalMissing: present.slice(CORE_CACHE_FILES.length).filter(value => !value).length
+        };
+        if (event.source) event.source.postMessage(message);
+      } catch (error) {
+        console.warn('[SW] Offline availability check failed:', error);
+        event.source?.postMessage({ type: 'SW_INSTALL_FAILED', message: error.message, version: CACHE_VERSION });
+      }
+    })());
+  }
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting().then(() => {
       broadcastMessage({ type: 'SW_SKIP_WAITING_COMPLETE', version: CACHE_VERSION });
@@ -488,7 +545,7 @@ self.addEventListener('message', (event) => {
 
 // Broadcast helper to send messages to all window clients
 function broadcastMessage(message) {
-  self.clients.matchAll({ includeUncontrolled: true, type: 'window' })
+  return self.clients.matchAll({ includeUncontrolled: true, type: 'window' })
     .then(clients => {
       for (const client of clients) client.postMessage(message);
     })

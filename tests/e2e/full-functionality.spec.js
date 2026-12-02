@@ -189,7 +189,7 @@ test('full functionality: every navigation target and all main controls work', a
   });
 
   await test.step('modals, settings options, random discovery, and sound option work', async () => {
-    await openAndCloseModal(page, '#help-button', '#help-modal', 'button[aria-label="Close help dialog"]');
+    await openAndCloseModal(page, '#help-button', '#help-modal', '#help-modal .close-btn');
 
     await page.locator('#settings-button').click();
     await expect(page.locator('#settings-modal')).not.toHaveClass(/hidden/);
@@ -207,13 +207,10 @@ test('full functionality: every navigation target and all main controls work', a
 
     const soundToggle = page.locator('#sound-toggle');
     const soundChecked = await soundToggle.isChecked();
-    // The input is `display: none` (ui.css `.settings-toggle input`) and is driven by its
-    // label, so setChecked() can never satisfy actionability — it hangs until the test
-    // timeout. Click what the user clicks.
     await page.locator('label.settings-toggle[for="sound-toggle"]').click();
     await expect(soundToggle).toBeChecked({ checked: !soundChecked });
 
-    await page.locator('button[aria-label="Close settings dialog"]').click({ force: true });
+    await page.locator('#settings-modal').getByRole('button', { name: 'Close', exact: true }).click({ force: true });
     await expect(page.locator('#settings-modal')).toHaveClass(/hidden/);
 
     await page.locator('#random-discovery').click();

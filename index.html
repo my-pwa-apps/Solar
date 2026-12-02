@@ -11,8 +11,7 @@
          Google documents it as a genuine per-crawler override. robots.txt is the real enforcement. -->
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
     <meta name="googlebot" content="noindex, nofollow">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-dOL5n/KHhWENpb2pTyEa+QwilaUa9MQErP3eiupCND4=' 'sha256-adZi+xjV/eJ+hGumDxaI+NjY9Q8hSZ/Ohze0vGsTAdY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; worker-src 'self'">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-dOL5n/KHhWENpb2pTyEa+QwilaUa9MQErP3eiupCND4=' 'sha256-adZi+xjV/eJ+hGumDxaI+NjY9Q8hSZ/Ohze0vGsTAdY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; font-src 'self'; worker-src 'self' blob:">
     <meta http-equiv="Referrer-Policy" content="no-referrer">
     <meta name="referrer" content="no-referrer">
     
@@ -27,10 +26,10 @@
     </script>
 
     <!-- Capture beforeinstallprompt early, before heavy module scripts load -->
-    <script src="./src/bootstrap/installPromptCapture.js?v=2.10.333"></script>
+    <script src="./src/bootstrap/installPromptCapture.js?v=2.10.340"></script>
 
     <!-- Language Detection - Must load first -->
-    <link id="pwa-manifest" rel="manifest" href="./manifest.json?v=2.10.333" crossorigin="use-credentials">
+    <link id="pwa-manifest" rel="manifest" href="./manifest.json?v=2.10.340" crossorigin="use-credentials">
     
     <!-- Primary Meta Tags -->
     <title>Space Voyage - Interactive 3D Solar System & VR Experience</title>
@@ -95,13 +94,13 @@
     <link rel="icon" type="image/png" sizes="44x44" href="./icons/windows11/Square44x44Logo.altform-unplated_targetsize-44.png">
     
     <!-- Preload critical resources -->
-    <link rel="modulepreload" href="./src/i18n.js?v=2.10.333">
-    <link rel="preload" href="./src/styles/main.css?v=2.10.333" as="style">
-    <link rel="preload" href="./src/styles/ui.css?v=2.10.333" as="style">
+    <link rel="modulepreload" href="./src/i18n.js?v=2.10.340">
+    <link rel="preload" href="./src/styles/main.css?v=2.10.340" as="style">
+    <link rel="preload" href="./src/styles/ui.css?v=2.10.340" as="style">
     
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="./src/styles/main.css?v=2.10.333">
-    <link rel="stylesheet" href="./src/styles/ui.css?v=2.10.333">
+    <link rel="stylesheet" href="./src/styles/main.css?v=2.10.340">
+    <link rel="stylesheet" href="./src/styles/ui.css?v=2.10.340">
     
 </head>
 <body>
@@ -112,10 +111,10 @@
             <h1 data-i18n="appTitle">Space Voyage</h1>
         </div>
         <div class="header-controls">
-            <nav id="quick-nav" aria-label="Quick navigation">
+            <nav id="quick-nav" aria-label="Quick navigation" data-i18n-aria-label="quickNavigation">
                 <div class="nav-search-wrapper">
-                    <input type="text" id="nav-search" class="nav-search" data-i18n-placeholder="search" placeholder="Search..." aria-label="Search celestial objects">
-                    <select id="object-dropdown" class="nav-dropdown" aria-label="Navigate to celestial object">
+                    <input type="text" id="nav-search" class="nav-search" data-i18n-placeholder="search" placeholder="Search..." aria-label="Search celestial objects" data-i18n-aria-label="search">
+                    <select id="object-dropdown" class="nav-dropdown" aria-label="Navigate to celestial object" data-i18n-aria-label="quickNavigation">
                     <option value="" selected data-i18n="quickNavigation">Navigation</option>
                     <optgroup label="Our Star" data-i18n="ourStar">
                         <option value="sun" data-i18n="sun">Sun</option>
@@ -278,7 +277,7 @@
             </nav>
         </div>
     </header>
-    <main id="canvas-container" tabindex="-1" aria-label="3D visualization canvas"></main>
+    <main id="canvas-container" tabindex="-1" aria-label="3D visualization canvas" data-i18n-aria-label="canvasDescription"></main>
     
     <div id="loading" role="status" aria-live="polite">
         <div class="loading-header">
@@ -286,7 +285,7 @@
         </div>
         <div class="loading-spinner"></div>
         <p id="loading-text" data-i18n="initializing">Initializing...</p>
-        <div id="loading-progress" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Loading progress">
+        <div id="loading-progress" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Loading progress" data-i18n-aria-label="loading">
             <div id="loading-progress-bar"></div>
         </div>
         <p id="loading-percentage" aria-live="polite">0%</p>
@@ -298,7 +297,7 @@
     <aside id="info-panel" class="hidden draggable-panel" role="complementary" aria-labelledby="object-name" aria-hidden="true" inert>
         <div class="panel-header">
             <h2 id="object-name" class="drag-handle" data-i18n="selectObject" title="Drag to move">Select an Object</h2>
-            <button class="close-btn" aria-label="Close information panel" tabindex="0">✕</button>
+            <button class="close-btn" aria-label="Close information panel" data-i18n-aria-label="close" tabindex="0">✕</button>
         </div>
         <div class="info-content">
             <p><strong data-i18n="type">Type:</strong> <span id="object-type" aria-live="polite">-</span></p>
@@ -312,24 +311,24 @@
     </aside>
 
     <!-- Floating Speed Control (Collapsible) -->
-    <div id="speed-control" class="draggable-panel" role="region" aria-label="Animation speed control">
+    <div id="speed-control" class="draggable-panel" role="region" aria-label="Animation speed control" data-i18n-aria-label="speedLabel">
         <div class="panel-header drag-handle">
-            <button id="speed-toggle" class="speed-toggle-btn" aria-expanded="true" aria-controls="speed-panel-content" title="Toggle speed panel">
+            <button id="speed-toggle" class="speed-toggle-btn" aria-expanded="true" aria-controls="speed-panel-content" data-i18n-aria-label="speedLabel">
                 <span id="speed-compact-label" class="speed-compact-label">1x</span>
                 <svg aria-hidden="true" class="collapse-chevron" viewBox="0 0 12 12" width="12" height="12"><path d="M2 4L6 8L10 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
         </div>
-        <div class="simulation-date" hidden><span data-i18n="simulationDate">Simulated date (UTC)</span>: <time id="simulation-date"></time></div>
+        <div class="simulation-date" hidden><span data-i18n="simulationDate">Simulated date (UTC)</span>: <time id="simulation-date"></time><small id="ephemeris-range-notice" hidden role="status" data-i18n="ephemerisRangeNotice"></small></div>
         <div id="speed-panel-content" class="panel-content">
             <span id="speed-mode-label" data-i18n="toggleScale">Educational</span>
             <small id="speed-timing-label" data-i18n="educationalMotion">Illustrative motion, not real-time</small>
-            <input type="range" id="time-speed" min="0" max="100" value="50" step="any" aria-label="Animation speed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" />
+            <input type="range" id="time-speed" min="0" max="100" value="50" step="any" aria-label="Animation speed" data-i18n-aria-label="speedLabel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" />
             <span id="time-speed-label" aria-live="polite">1x</span>
         </div>
     </div>
     <!-- Bottom Bar -->
-    <footer id="main-footer" role="contentinfo" aria-label="Control panel">
-        <div class="footer-controls" role="group" aria-label="View controls">
+    <footer id="main-footer" role="contentinfo" aria-label="Control panel" data-i18n-aria-label="controls">
+        <div class="footer-controls" role="group" aria-label="View controls" data-i18n-aria-label="controls">
             <button id="toggle-orbits" aria-label="Cycle orbital path mode" aria-pressed="false" data-tooltip="Cycle orbit mode (O)" data-i18n="toggleOrbits" data-i18n-tooltip="tooltipOrbits"><span class="btn-icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-20 12 12)"/><circle cx="12" cy="12" r="3"/></svg></span><span class="btn-text">Orbits</span></button>
             <button id="toggle-constellations" aria-label="Toggle constellations" aria-pressed="false" data-tooltip="Show/hide star constellations (C)" data-i18n="toggleConstellations" data-i18n-tooltip="tooltipConstellations"><span class="btn-icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="none"><polygon points="12,2 14.5,9 22,9 16,13.5 18,21 12,16.5 6,21 8,13.5 2,9 9.5,9"/></svg></span><span class="btn-text">Constellations</span></button>
             <button id="toggle-details" aria-label="Toggle details" aria-pressed="false" data-tooltip="Toggle object labels (D)" data-i18n="toggleLabels" data-i18n-tooltip="tooltipLabels"><span class="btn-icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11M4 12h16M4 17h13"/></svg></span><span class="btn-text">Labels</span></button>
@@ -341,7 +340,7 @@
             <button id="settings-button" aria-label="Open settings" data-tooltip="Settings" data-i18n-tooltip="tooltipSettings"><span class="btn-icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1.08-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1.08 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H10a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001.08 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V10a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1.08z"/></svg></span><span class="btn-text" data-i18n="settingsTitle">Settings</span></button>
         </div>
         
-        <div class="footer-xr-controls" role="group" aria-label="Extended reality controls">
+        <div class="footer-xr-controls" role="group" aria-label="Extended reality controls" data-i18n-aria-label="controls">
             <div id="vr-button" class="hidden" aria-live="polite"></div>
             <div id="ar-button" class="hidden" aria-live="polite"></div>
         </div>
@@ -350,14 +349,14 @@
     <div id="fps-counter" class="hidden" aria-live="polite">FPS: <span id="fps-value">60</span></div>
     
     <!-- Hover Label for 3D Objects -->
-    <div id="hover-label" role="tooltip" aria-live="polite" aria-label="Object name"></div>
+    <div id="hover-label" role="tooltip" aria-live="polite"></div>
     
     <!-- First-Time Onboarding Overlay -->
     <div id="onboarding-overlay" class="hidden" role="dialog" aria-labelledby="onboarding-title" aria-modal="true">
         <div class="onboarding-content">
             <div class="onboarding-header">
                 <h2 id="onboarding-title" data-i18n="welcomeToSpace">🚀 Welcome to Space Voyage!</h2>
-                <button class="onboarding-skip" id="onboarding-skip" aria-label="Skip tutorial" data-i18n="skip">Skip</button>
+                <button class="onboarding-skip" id="onboarding-skip" aria-label="Skip tutorial" data-i18n-aria-label="skip" data-i18n="skip">Skip</button>
             </div>
             <div class="onboarding-steps">
                 <div class="onboarding-step active" data-step="1">
@@ -378,9 +377,9 @@
             </div>
             <div class="onboarding-nav">
                 <div class="onboarding-dots">
-                    <button class="dot active" data-step="1" aria-label="Step 1"></button>
-                    <button class="dot" data-step="2" aria-label="Step 2"></button>
-                    <button class="dot" data-step="3" aria-label="Step 3"></button>
+                    <button class="dot active" data-step="1" aria-label="Step 1" data-i18n-aria-label="step1"></button>
+                    <button class="dot" data-step="2" aria-label="Step 2" data-i18n-aria-label="step2"></button>
+                    <button class="dot" data-step="3" aria-label="Step 3" data-i18n-aria-label="step3"></button>
                 </div>
                 <button id="onboarding-next" class="btn-primary" data-i18n="next">Next</button>
                 <button id="onboarding-start" class="btn-primary hidden" data-i18n="startExploring">Start Exploring! 🌟</button>
@@ -424,25 +423,25 @@
         <span class="update-icon">🔄</span>
         <span class="update-text" data-i18n="updateAvailable">Update available!</span>
         <button id="update-reload" class="btn-update" data-i18n="update">Update</button>
-        <button id="update-dismiss" class="btn-dismiss" aria-label="Dismiss update notification">✕</button>
+        <button id="update-dismiss" class="btn-dismiss" aria-label="Dismiss update notification" data-i18n-aria-label="close">✕</button>
     </div>
     
     <!-- Help Modal -->
     <div id="help-modal" class="modal hidden" role="dialog" aria-labelledby="help-title" aria-modal="true">
         <div class="modal-content">
-            <button class="close-btn" id="help-close-btn" aria-label="Close help dialog">✕</button>
+            <button class="close-btn" id="help-close-btn" aria-label="Close help dialog" data-i18n-aria-label="close">✕</button>
             <h2 id="help-title" data-i18n="helpTitle">❓ Help & Controls</h2>
             <div id="help-content" role="document"></div>
         </div>
     </div>
     <div id="settings-modal" class="modal hidden" role="dialog" aria-labelledby="settings-title" aria-modal="true" aria-hidden="true">
         <div class="modal-content settings-modal-content">
-            <button class="close-btn" id="settings-close-btn" aria-label="Close settings dialog">✕</button>
+            <button class="close-btn" id="settings-close-btn" aria-label="Close settings dialog" data-i18n-aria-label="close">✕</button>
             <h2 id="settings-title" data-i18n="settingsTitle">Settings</h2>
             <div class="settings-section">
                 <label for="language-selector" class="settings-label" data-i18n="languageSetting">Language</label>
                 <p class="settings-description" data-i18n="languageSettingDescription">Choose the interface language. This is saved for future visits.</p>
-                <select id="language-selector" class="language-selector settings-language-selector" aria-label="Select language">
+                <select id="language-selector" class="language-selector settings-language-selector" aria-label="Select language" data-i18n-aria-label="languageSetting">
                     <option value="en">English</option>
                     <option value="nl">Nederlands</option>
                     <option value="fr">Français</option>
@@ -460,13 +459,31 @@
                     <span class="settings-toggle-label" data-i18n="toggleSoundOn">Sound ON</span>
                 </label>
             </div>
+            <div class="settings-section">
+                <label for="spacecraft-model-mode" class="settings-label" data-i18n="spacecraftModelSetting">Spacecraft appearance</label>
+                <p id="spacecraft-model-description" class="settings-description" data-i18n="spacecraftModelDescription">ISS, Hubble and Voyager only. Automatic keeps mobile and low-power devices procedural. Imported models use more memory and load on selection; failed downloads keep procedural shapes.</p>
+                <select id="spacecraft-model-mode" class="language-selector settings-language-selector" aria-describedby="spacecraft-model-description">
+                    <option value="auto" data-i18n="spacecraftModelAuto">Automatic (device-aware)</option>
+                    <option value="imported" data-i18n="spacecraftModelImported">Imported models (higher detail)</option>
+                    <option value="procedural" data-i18n="spacecraftModelProcedural">Procedural (lightweight)</option>
+                </select>
+            </div>
             <p id="app-version-display" class="app-version-display"></p>
+            <div class="settings-section">
+                <p id="offline-cache-status" role="status" data-i18n="offlineCacheChecking">Checking offline availability...</p>
+                <button id="offline-cache-retry" class="btn-secondary hidden" data-i18n="retryCache">Retry offline download</button>
+            </div>
+            <div class="settings-section">
+                <a href="./ATTRIBUTION.md" target="_blank" rel="noopener" data-i18n="assetCredits">Asset credits and licenses</a>
+                <p class="settings-description">NASA / LRO / LROC · NASA 3D Resources · Solar System Scope (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) · three.js · WebXR Input Profiles (MIT)</p>
+                <p class="settings-description" data-i18n="artisticTextures"></p>
+            </div>
         </div>
     </div>
     <!-- Main Application Script with cache buster -->
-    <script type="module" src="./src/bootstrap/startApp.js?v=2.10.333"></script>
+    <script type="module" src="./src/bootstrap/startApp.js?v=2.10.340"></script>
     
     <!-- Initialize Modules -->
-    <script type="module" src="./src/bootstrap/initManagers.js?v=2.10.333"></script>
+    <script type="module" src="./src/bootstrap/initManagers.js?v=2.10.340"></script>
 </body>
 </html>

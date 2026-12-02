@@ -5,6 +5,7 @@
 import { DEBUG } from './utils.js';
 import { safeGetItem, safeSetItem } from './storage.js';
 import { focusTrap } from './FocusTrap.js';
+const t = (key) => (window.t || ((key) => key))(key);
 
 export class PWAManager {
     constructor() {
@@ -214,9 +215,8 @@ export class PWAManager {
         // Accept button
         const acceptBtn = document.getElementById('install-accept');
         if (acceptBtn) {
-            acceptBtn.textContent = this.platform.isWindows || this.platform.isEdge 
-                ? 'Install (Add to apps)' 
-                : acceptBtn.textContent;
+            acceptBtn.dataset.i18n = 'installButton';
+            acceptBtn.textContent = window.t?.('installButton') || 'Install';
             
             acceptBtn.addEventListener('click', async () => {
                 this.setInstallPromptVisibility(false);
@@ -252,11 +252,15 @@ export class PWAManager {
         if (iconDiv) iconDiv.textContent = '🧭';
         
         const title = document.getElementById('install-title');
-        if (title) title.textContent = 'Add to Home Screen';
+        if (title) {
+            title.dataset.i18n = 'iosInstallTitle';
+            title.textContent = t('iosInstallTitle');
+        }
         
         const msgP = promptElement.querySelector('p');
         if (msgP) {
-            msgP.textContent = 'Tap the Share icon \u25b5 then choose "Add to Home Screen" to install.';
+            msgP.dataset.i18n = 'iosInstallMessage';
+            msgP.textContent = t('iosInstallMessage');
         }
         
         const buttons = promptElement.querySelector('.install-buttons');
@@ -265,7 +269,8 @@ export class PWAManager {
             const accept = document.getElementById('install-accept');
             if (accept) accept.style.display = 'none';
             if (dismiss) {
-                dismiss.textContent = 'Got it';
+                dismiss.dataset.i18n = 'gotIt';
+                dismiss.textContent = t('gotIt');
                 dismiss.addEventListener('click', () => {
                     this.setInstallPromptVisibility(false);
                     safeSetItem('installPromptDismissed', 'true');

@@ -92,6 +92,9 @@ function applyTranslations() {
         const translation = t(key);
         if (translation && translation !== key) {
             element.setAttribute('data-tooltip', translation);
+            if (element.hasAttribute('aria-label') && !element.hasAttribute('data-i18n-aria-label')) {
+                element.setAttribute('aria-label', translation);
+            }
         }
     });
 

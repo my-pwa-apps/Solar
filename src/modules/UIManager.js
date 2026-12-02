@@ -1,4 +1,4 @@
-﻿// ===========================
+// ===========================
 // UI MANAGER MODULE
 // ===========================
 import { DEBUG, APP_VERSION, MAX_SIMULATION_SPEED } from './utils.js';
@@ -106,8 +106,12 @@ export class UIManager {
  this.elements.infoPanel.classList.remove('hidden');
  this.elements.infoPanel.setAttribute('aria-hidden', 'false');
  this.elements.infoPanel.inert = false;
- if (panelManager.manuallyDraggedPanels.has(this.elements.infoPanel.id)) {
+ if (window.innerWidth <= 768 || panelManager.manuallyDraggedPanels.has(this.elements.infoPanel.id)) {
  panelManager.resetPanelPosition(this.elements.infoPanel);
+ }
+ if (window.innerWidth <= 768) {
+ const speed = document.getElementById('speed-control');
+ if (speed && !speed.classList.contains('collapsed')) document.getElementById('speed-toggle')?.click();
  }
  }
  }

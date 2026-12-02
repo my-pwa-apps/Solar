@@ -3,7 +3,7 @@
 // Main Application Entry Point
 // ===========================
 import * as THREE from 'three';
-import './i18n.js?v=2.10.333';
+import './i18n.js?v=2.10.340';
 
 // Import all modules
 import { DEBUG, CONFIG, IS_MOBILE, APP_VERSION } from './modules/utils.js';
@@ -222,7 +222,20 @@ class App {
  
  try {
  // ALWAYS warm up cache from IndexedDB (loads cached textures into memory)
- const cacheReady = await warmupTextureCache();
+ const cacheReady = await new Promise((resolve) => {
+ const timeout = setTimeout(() => {
+ console.warn('[Cache] Warmup exceeded five seconds; continuing startup.');
+ resolve(false);
+ }, 5000);
+ warmupTextureCache().then((ready) => {
+ clearTimeout(timeout);
+ resolve(ready);
+ }, (error) => {
+ clearTimeout(timeout);
+ console.warn('[Cache] Warmup failed; continuing startup:', error);
+ resolve(false);
+ });
+ });
  if (cacheReady && DEBUG && DEBUG.PERFORMANCE) {
  console.log('⚡ Fast start: All essential textures cached');
  }
@@ -306,6 +319,7 @@ class App {
  this.setupNavigationSearch();
  this.setupMobileGestureHints();
  this.setupSoundToggle();
+ this.setupSpacecraftModelSetting();
  this.setupButtonSounds();
  this.syncLocalizedControlStates();
 
@@ -384,6 +398,8 @@ class App {
  const day = Math.floor(this.solarSystemModule.simulatedJD + 0.5);
  if (!force && day === this._displayedSimulationDay) return;
  const date = jdToDate(this.solarSystemModule.simulatedJD);
+ const rangeNotice = document.getElementById('ephemeris-range-notice');
+ if (rangeNotice) rangeNotice.hidden = date.getUTCFullYear() >= 1800 && date.getUTCFullYear() <= 2050;
  if (!Number.isFinite(date.getTime())) {
  if (!this._dateRangeErrorLogged) console.error('Simulated date is outside the supported display range.');
  this._dateRangeErrorLogged = true;
@@ -1202,7 +1218,7 @@ class App {
  this._currentHoveredObject = target;
 
  // Translate object name (star meshes and constellation groups both have userData.name)
- const nameKey = target.userData.name?.replace(/\s+/g, '');
+ const nameKey = target.userData.nameKey || target.userData.name?.replace(/\s+/g, '');
  const displayName = (nameKey && window.t && window.t(nameKey) !== nameKey)
  ? t(nameKey)
  : target.userData.name;
@@ -1230,6 +1246,7 @@ class App {
   * browser/OS modifier (Ctrl+R, Cmd+S, Alt+D … must keep their native meaning).
   */
  _shouldIgnoreShortcut(e) {
+ if (focusTrap.topContainer?.getAttribute('role') === 'alertdialog') return true;
  if (e.ctrlKey || e.metaKey || e.altKey) return true;
  const el = e.target;
  if (!el) return false;
@@ -1716,9 +1733,15 @@ class App {
  }
  }
 
- /**
-  * Setup sound toggle button in speed panel
-  */
+ setupSpacecraftModelSetting() {
+ const selector = document.getElementById('spacecraft-model-mode');
+ if (!selector) return;
+ selector.value = this.solarSystemModule.spacecraftModelMode;
+ selector.addEventListener('change', () => {
+ this.solarSystemModule.setSpacecraftModelMode(selector.value);
+ });
+ }
+
  setupSoundToggle() {
  const soundToggle = document.getElementById('sound-toggle');
  if (!soundToggle) return;

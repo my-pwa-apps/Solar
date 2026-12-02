@@ -12,6 +12,8 @@ export class TextureCache {
  this.storeName = 'textures';
  this.textureVersion = APP_VERSION; // Single source of truth — stays in sync with APP_VERSION in utils.js
  this.db = null;
+ this.closed = false;
+ globalThis.addEventListener?.('space-voyage-storage-reset', () => this.close());
  this.unavailableReason = null; // Set when IndexedDB cannot be opened; memory cache still works
  this.initPromise = this.initDB();
  }
@@ -27,25 +29,36 @@ export class TextureCache {
  this.unavailableReason = null;
  return new Promise((resolve) => {
  let request;
+ const timeout = setTimeout(() => fail(new Error('IndexedDB open timed out')), 5000);
  try {
  request = indexedDB.open(this.dbName, this.dbVersion);
  } catch (error) {
  this.unavailableReason = error;
- if (DEBUG && DEBUG.enabled) console.warn('[Cache] IndexedDB unavailable:', error);
+ clearTimeout(timeout);
+ console.warn('[Cache] IndexedDB unavailable; using memory cache:', error);
  resolve(null);
  return;
  }
 
  const fail = (reason) => {
+ clearTimeout(timeout);
+ this.closed = true;
  this.unavailableReason = reason;
- if (DEBUG && DEBUG.enabled) console.warn('[Cache] IndexedDB unavailable:', reason);
+ console.warn('[Cache] IndexedDB unavailable; using memory cache:', reason);
  resolve(null);
  };
 
  request.onerror = () => fail(request.error);
  request.onblocked = () => fail(new Error('IndexedDB blocked by another tab'));
  request.onsuccess = () => {
+ clearTimeout(timeout);
+ if (this.closed) {
+ request.result.close();
+ resolve(null);
+ return;
+ }
  this.db = request.result;
+ this.db.onversionchange = () => this.close();
  this._checkVersion().then(() => resolve(this.db)).catch(() => resolve(this.db));
  };
 
@@ -56,6 +69,13 @@ export class TextureCache {
  }
  };
  });
+ }
+
+ close() {
+ this.closed = true;
+ this.db?.close();
+ this.db = null;
+ this.cache.clear();
  }
 
  async _checkVersion() {

@@ -1077,7 +1077,15 @@
 }
 
 .settings-toggle input {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.settings-toggle input:focus-visible + .settings-toggle-slider {
+    outline: 2px solid var(--fluent-accent);
+    outline-offset: 4px;
 }
 
 .settings-toggle-slider {
@@ -1760,9 +1768,43 @@ select {
 }
 
 /* Show tooltip on hover */
-.footer-controls button:hover .btn-text {
+.footer-controls button:hover .btn-text,
+.footer-controls button:focus-visible .btn-text {
     opacity: 1;
     visibility: visible;
+}
+
+.settings-modal-content .settings-language-selector {
+    width: 100%;
+    min-width: 140px;
+    max-width: none;
+}
+
+#ephemeris-range-notice {
+    display: block;
+    color: #ffd18a;
+    max-width: 230px;
+}
+
+#ephemeris-range-notice[hidden] {
+    display: none;
+}
+
+.settings-section a {
+    color: var(--accent);
+}
+
+.panel-content,
+.modal-content {
+    scrollbar-color: #68758a #151b2a;
+    scrollbar-width: thin;
+}
+
+@media (max-width: 768px) {
+    body #info-panel {
+        max-height: 22vh;
+        bottom: calc(var(--footer-height, 118px) + 10px);
+    }
 }
 
 /* Mobile: Hide tooltips */

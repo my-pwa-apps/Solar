@@ -29,7 +29,7 @@ export class ServiceWorkerManager {
      */
     async init() {
         if (!('serviceWorker' in navigator)) {
-            if (DEBUG && DEBUG.enabled) console.warn('Service Workers not supported in this browser');
+            this.setOfflineStatus('offlineCacheUnsupported');
             return;
         }
 
@@ -47,6 +47,13 @@ export class ServiceWorkerManager {
      * Register service worker
      */
     async register() {
+        this.setOfflineStatus('offlineCacheChecking');
+        if (!this._listenersBound) {
+            this._listenersBound = true;
+            this.setupControllerChangeListener();
+            this.setupMessageListener();
+            document.getElementById('offline-cache-retry')?.addEventListener('click', () => this.retryOfflineCache());
+        }
         try {
             this.registration = await navigator.serviceWorker.register('./sw.js', {
                 scope: './'
@@ -55,17 +62,30 @@ export class ServiceWorkerManager {
             if (DEBUG && DEBUG.enabled) console.log('Service Worker registered successfully:', this.registration.scope);
             
             this.setupUpdateListener();
-            // Bound to navigator.serviceWorker rather than the registration, so they
-            // must survive (and not be duplicated by) a repeated register() call.
-            if (!this._listenersBound) {
-                this._listenersBound = true;
-                this.setupControllerChangeListener();
-                this.setupMessageListener();
-            }
+            (this.registration.waiting || this.registration.active)?.postMessage({ type: 'GET_OFFLINE_STATUS' });
             
         } catch (error) {
-            if (DEBUG && DEBUG.enabled) console.warn('Service Worker registration failed:', error);
+            console.warn('Service Worker registration failed:', error);
+            this.setOfflineStatus('offlineCacheFailed');
+            navigator.serviceWorker.controller?.postMessage({ type: 'GET_OFFLINE_STATUS' });
         }
+    }
+
+    setOfflineStatus(key) {
+        const status = document.getElementById('offline-cache-status');
+        if (status) {
+            status.dataset.i18n = key;
+            status.textContent = window.t?.(key) || key;
+        }
+        document.getElementById('offline-cache-retry')?.classList.toggle('hidden',
+            key !== 'offlineCacheFailed' && key !== 'offlineCachePartial');
+    }
+
+    async retryOfflineCache() {
+        this.setOfflineStatus('offlineCacheChecking');
+        const worker = this.registration?.waiting || this.registration?.active || navigator.serviceWorker.controller;
+        if (worker) worker.postMessage({ type: 'RETRY_OFFLINE_CACHE' });
+        else await this.register();
     }
 
     /**
@@ -83,6 +103,8 @@ export class ServiceWorkerManager {
                 if (DEBUG && DEBUG.enabled) console.log('Service Worker update found');
 
                 const onStateChange = () => {
+                    if (newWorker.state === 'installed') newWorker.postMessage({ type: 'GET_OFFLINE_STATUS' });
+                    if (newWorker.state === 'redundant') this.setOfflineStatus('offlineCacheFailed');
                     if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
                         this.showUpdateNotification();
                     }
@@ -117,6 +139,15 @@ export class ServiceWorkerManager {
             switch (msg.type) {
                 case 'SW_INSTALLED':
                     if (DEBUG && DEBUG.enabled) console.log('[SW] Installed version', msg.version);
+                    this.setOfflineStatus(msg.optionalMissing ? 'offlineCachePartial' : 'offlineCacheReady');
+                    break;
+                case 'SW_CACHE_STATUS':
+                    this.setOfflineStatus(msg.requiredMissing ? 'offlineCacheFailed'
+                        : msg.optionalMissing ? 'offlineCachePartial' : 'offlineCacheReady');
+                    break;
+                case 'SW_INSTALL_FAILED':
+                    console.warn('[SW] Offline installation failed:', msg.message);
+                    this.setOfflineStatus('offlineCacheFailed');
                     break;
                 case 'SW_ACTIVATED':
                     if (DEBUG && DEBUG.enabled) console.log('[SW] Activated version', msg.version);
@@ -127,9 +158,11 @@ export class ServiceWorkerManager {
                 case 'SW_CACHE_WRITE_FAILED':
                     // Report storage degradation even when debug logging is disabled.
                     console.warn('[SW] Cache write failed; online response was still served:', msg);
+                    this.setOfflineStatus('offlineCachePartial');
                     break;
                 case 'SW_CACHE_READ_FAILED':
                     console.warn('[SW] Cache read failed; falling back to network:', msg);
+                    this.setOfflineStatus('offlineCacheFailed');
                     break;
             }
         });

@@ -9,7 +9,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { CONFIG, DEBUG, IS_MOBILE, MAX_SIMULATION_SPEED } from './utils.js';
+import { CONFIG, DEBUG, IS_MOBILE, IS_LOW_POWER, MAX_SIMULATION_SPEED } from './utils.js';
 import { safeSetItem } from './storage.js';
 
 // Properties that MeshBasicMaterial does NOT support as uniforms.
@@ -227,6 +227,8 @@ export class SceneManager {
  this.renderer.setSize(window.innerWidth, window.innerHeight);
  this.renderer.setPixelRatio(this._adaptivePixelRatio);
  this.renderer.xr.enabled = true;
+ // Three.js defaults to maximum foveation, exposing a sharp central rectangle on Quest.
+ this.renderer.xr.setFoveation(0);
  this.renderer.shadowMap.enabled = CONFIG.QUALITY.shadows;
  this.renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap deprecated in Three.js r167
  this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -326,10 +328,11 @@ export class SceneManager {
  }
 
  setupEventListeners() {
- window.addEventListener('resize', () => {
+ this._onWindowResize = () => {
  clearTimeout(this.resizeTimeout);
  this.resizeTimeout = setTimeout(() => this.onResize(), 150);
- }, { passive: true });
+ };
+ window.addEventListener('resize', this._onWindowResize, { passive: true });
  }
 
  setupLighting() {
@@ -360,7 +363,7 @@ export class SceneManager {
  // During WebXR presentation, fall back to direct renderer.render() —
  // the XR compositor doesn't support EffectComposer render targets.
  this.bloomEnabled = true; // toggled via toggleBloom()
- if (IS_MOBILE) return;
+ if (IS_MOBILE || IS_LOW_POWER) return;
 
  try {
  this.composer = new EffectComposer(this.renderer);
@@ -434,7 +437,7 @@ export class SceneManager {
  this.renderer.xr.setReferenceSpaceType('local');
 
  // Controller models
- this.controllerModelFactory = new XRControllerModelFactory();
+ this.controllerModelFactory = new XRControllerModelFactory().setPath('./vendor/xr-input-profiles/dist/profiles');
  
  // Initialize XR controllers
  this.controllers = [];
@@ -547,8 +550,8 @@ export class SceneManager {
  vrButton.id = 'VRButton';
  vrButton.style.cssText = 'position: fixed; bottom: 80px; right: 20px; width: 50px; height: 50px; cursor: pointer; padding: 0; border: 2px solid #fff; border-radius: 50%; background: rgba(0,0,0,0.8); color: #fff; font-size: 24px; text-align: center; line-height: 50px; opacity: 0.9; outline: none; z-index: 999; transition: all 0.3s; font-weight: 600; font-size: 16px;';
  vrButton.textContent = 'VR';
- vrButton.title = 'Enter VR Mode';
- vrButton.setAttribute('aria-label', 'Enter VR Mode');
+ vrButton.dataset.i18nAriaLabel = 'enterVR';
+ vrButton.setAttribute('aria-label', window.t?.('enterVR') || 'Enter VR');
  
  // Hover effect
  vrButton.onmouseenter = () => {
@@ -580,7 +583,7 @@ export class SceneManager {
  }
  }
  }).catch((err) => {
- if (DEBUG && DEBUG.enabled) console.warn('[VR] XR support check failed:', err);
+ console.warn('[VR] XR support check failed:', err);
  });
  }
 
@@ -592,8 +595,8 @@ export class SceneManager {
  arButton.id = 'ARButton';
  arButton.style.cssText = 'position: fixed; bottom: 80px; right: 80px; width: 50px; height: 50px; cursor: pointer; padding: 0; border: 2px solid #fff; border-radius: 50%; background: rgba(0,0,0,0.8); color: #fff; font-size: 24px; text-align: center; line-height: 50px; opacity: 0.9; outline: none; z-index: 999; transition: all 0.3s; font-weight: 600; font-size: 16px;';
  arButton.textContent = 'AR';
- arButton.title = 'Enter AR Mode';
- arButton.setAttribute('aria-label', 'Enter AR Mode');
+ arButton.dataset.i18nAriaLabel = 'enterAR';
+ arButton.setAttribute('aria-label', window.t?.('enterAR') || 'Enter AR');
  
  // Hover effect
  arButton.onmouseenter = () => {
@@ -623,7 +626,7 @@ export class SceneManager {
  arContainer.classList.remove('hidden');
  }
  }
- });
+ }).catch((error) => console.warn('[AR] XR support check failed:', error));
  }
 
  // Handle XR session start
@@ -3943,6 +3946,9 @@ this.camera.near = 10.0;
 
  dispose() {
  this._disposed = true;
+ window.removeEventListener('resize', this._onWindowResize);
+ for (const pass of this.composer?.passes || []) pass.dispose?.();
+ this.composer?.dispose();
  
  // Clean up resources
  this.clear();

@@ -9,7 +9,7 @@ class FocusTrap {
  }
 
  getFocusable(container) {
- return Array.from(container.querySelectorAll('button, [href], input, select, textarea, [tabindex]'))
+ return Array.from(container.querySelectorAll('button, [href], input, select, textarea, summary, [tabindex]'))
  .filter(element => element.tabIndex >= 0 && !element.matches(':disabled') &&
  !element.closest('[inert]') && element.getClientRects().length > 0 &&
  getComputedStyle(element).visibility === 'visible');

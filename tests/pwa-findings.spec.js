@@ -20,7 +20,7 @@ test.beforeEach(async ({}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'PWA unit and static checks run once.');
 });
 
-function createServiceWorker({ cacheContents = {}, fetchResponse, putError } = {}) {
+function createServiceWorker({ cacheContents = {}, fetchResponse, putError, addErrors = new Set() } = {}) {
   const cacheData = new Map(
     Object.entries(cacheContents).map(([name, entries]) => [name, new Map(Object.entries(entries))])
   );
@@ -46,8 +46,14 @@ function createServiceWorker({ cacheContents = {}, fetchResponse, putError } = {
           const cacheKey = typeof key === 'string' ? key : key.url;
           entries.set(cacheKey, response.clone());
         },
-        async add() {},
-        async addAll() {},
+        async add(key) {
+          if (addErrors.has(key)) throw new Error(`Failed to cache ${key}`);
+          entries.set(key, new Response('cached'));
+        },
+        async addAll(keys) {
+          if (keys.some(key => addErrors.has(key))) throw new Error('Required download failed');
+          await Promise.all(keys.map(key => this.add(key)));
+        },
         async keys() {
           return [...entries.keys()];
         },
@@ -110,6 +116,89 @@ async function dispatchFetch(worker, request) {
   await Promise.all(waits);
   return response;
 }
+
+test('offline readiness reports optional failures and retry repairs the real cache', async () => {
+  const addErrors = new Set(['./textures/planets/mars_2k.webp']);
+  const worker = createServiceWorker({ addErrors });
+  let pending;
+  worker.handlers.get('install')({ waitUntil(promise) { pending = promise; } });
+  await pending;
+  const installed = worker.messages.find(message => message.type === 'SW_INSTALLED');
+  assert.equal(installed.optionalMissing, 1);
+  const status = [];
+  const send = async type => {
+    worker.handlers.get('message')({
+      data: { type }, source: { postMessage: message => status.push(message) },
+      waitUntil(promise) { pending = promise; }
+    });
+    await pending;
+    return status.at(-1);
+  };
+  assert.equal((await send('GET_OFFLINE_STATUS')).requiredMissing, 0);
+  assert.equal(status.at(-1).optionalMissing, 1);
+  addErrors.clear();
+  assert.equal((await send('RETRY_OFFLINE_CACHE')).optionalMissing, 0);
+  assert.equal(status.at(-1).requiredMissing, 0);
+});
+
+test('failed required downloads reject installation and report offline failure', async () => {
+  const worker = createServiceWorker({ addErrors: new Set(['./index.html']) });
+  let pending;
+  worker.handlers.get('install')({ waitUntil(promise) { pending = promise; } });
+  await assert.rejects(pending, /Required download failed/);
+  assert.equal(worker.messages.some(message => message.type === 'SW_INSTALL_FAILED'), true);
+  assert.equal(worker.messages.some(message => message.type === 'SW_INSTALLED'), false);
+});
+
+test('controller profile subset and spacecraft media have a local offline closure', async () => {
+  const prefix = 'vendor/xr-input-profiles/dist/profiles/';
+  const profiles = JSON.parse(await fs.readFile(path.join(repoRoot, prefix, 'profilesList.json'), 'utf8'));
+  const precached = new Set([...swSource.matchAll(/'(\.\/[^']+)'/g)].map(match => match[1]));
+  assert.ok(profiles['generic-trigger'], 'Unknown controllers need a generic fallback');
+  for (const { path: profilePath } of Object.values(profiles)) {
+    const relative = `${prefix}${profilePath}`;
+    assert.ok(precached.has(`./${relative}`), relative);
+    const profile = JSON.parse(await fs.readFile(path.join(repoRoot, relative), 'utf8'));
+    for (const layout of Object.values(profile.layouts)) {
+      const asset = path.posix.join(path.posix.dirname(relative), layout.assetPath);
+      assert.ok(precached.has(`./${asset}`), asset);
+      const buffer = await fs.readFile(path.join(repoRoot, asset));
+      const gltf = JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString());
+      assert.ok((gltf.buffers || []).every(item => !item.uri), `${asset} buffers must be embedded`);
+      assert.ok((gltf.images || []).every(item => !item.uri), `${asset} images must be embedded`);
+    }
+  }
+  for (const asset of [
+    'models/spacecraft/hubble.glb',
+    'models/spacecraft/iss.glb',
+    'models/spacecraft/voyager.glb',
+    'vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
+    'vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'
+  ]) {
+    assert.ok(precached.has(`./${asset}`), asset);
+    await fs.access(path.join(repoRoot, asset));
+  }
+});
+
+test('selected spacecraft models stay self-contained and within geometry and download budgets', async () => {
+  for (const [name, budget] of Object.entries({
+    iss: { bytes: 50 * 1024, triangles: 8000, primitives: 6 },
+    voyager: { bytes: 200 * 1024, triangles: 25000, primitives: 4 }
+  })) {
+    const buffer = await fs.readFile(path.join(repoRoot, `models/spacecraft/${name}.glb`));
+    assert.ok(buffer.length <= budget.bytes, `${name} download budget`);
+    const gltf = JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString());
+    assert.ok(gltf.buffers.every(item => !item.uri), `${name} embedded buffers`);
+    assert.ok((gltf.images || []).every(item => !item.uri && item.mimeType === 'image/webp'), `${name} embedded WebP images only`);
+    const primitives = gltf.meshes.flatMap(mesh => mesh.primitives);
+    assert.ok(primitives.length <= budget.primitives, `${name} draw-call budget`);
+    const triangles = primitives.reduce((total, primitive) => {
+      assert.equal(primitive.mode ?? 4, 4);
+      return total + gltf.accessors[primitive.indices ?? primitive.attributes.POSITION].count / 3;
+    }, 0);
+    assert.ok(triangles <= budget.triangles, `${name} triangle budget`);
+  }
+});
 
 test('activation only deletes caches with Space Voyage cache names', async () => {
   const worker = createServiceWorker({
@@ -325,7 +414,7 @@ test('an already-waiting update is shown accessibly and dismiss/reopen does not 
   assert.equal(notification.getAttribute('aria-hidden'), 'false');
   assert.equal(registrationListeners.get('updatefound').length, 1);
   reload.click();
-  assert.deepEqual(messages, ['SKIP_WAITING']);
+  assert.deepEqual(messages.filter(type => type === 'SKIP_WAITING'), ['SKIP_WAITING']);
   serviceWorkerListeners.get('message')({ data: { type: 'SW_SKIP_WAITING_COMPLETE' } });
   assert.equal(reloadCount, 0, 'skipWaiting acknowledgement must not reload under the old controller');
   serviceWorkerListeners.get('controllerchange')();

@@ -1276,8 +1276,278 @@ test('keeps moon positions, tidal locking and orbit traces independent of planet
   for (const increment of result.azimuthSteps) expect(increment).toBeGreaterThan(0);
 });
 
+test('planet spin agrees with orbital angular momentum in both time modes', async ({ page }) => {
+  await openApp(page);
+  const results = await page.evaluate(async () => {
+    const THREE = await import('three');
+    const app = window.app;
+    app.sceneManager.renderer.setAnimationLoop(null);
+    const solar = app.solarSystemModule;
+    const planets = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
+    const results = [];
+    for (const mode of ['educational', 'scientific']) {
+      app.applyScaleMode(mode, { persist: false });
+      const step = () => solar.update(0.1, mode === 'scientific' ? 3600 : 1, app.sceneManager.camera, app.sceneManager.controls);
+      step();
+      const before = planets.map(id => ({
+        position: solar.planets[id].getWorldPosition(new THREE.Vector3()),
+        rotation: solar.planets[id].getWorldQuaternion(new THREE.Quaternion())
+      }));
+      step();
+      for (const [i, id] of planets.entries()) {
+        const planet = solar.planets[id];
+        const position = planet.getWorldPosition(new THREE.Vector3());
+        const momentum = before[i].position.clone().cross(position.sub(before[i].position)).normalize();
+        const spin = planet.getWorldQuaternion(new THREE.Quaternion()).multiply(before[i].rotation.invert());
+        const axis = new THREE.Vector3(spin.x, spin.y, spin.z).multiplyScalar(Math.sign(spin.w)).normalize();
+        results.push({ mode, id, dot: axis.dot(momentum) });
+      }
+    }
+    solar.seekToDate('2100-01-01');
+    app.updateSimulationDate(true);
+    return results;
+  });
+  for (const { mode, id, dot } of results) {
+    expect(dot * (['venus', 'uranus'].includes(id) ? -1 : 1), `${mode} ${id}`).toBeGreaterThan(0.05);
+  }
+  await expect(page.locator('#ephemeris-range-notice')).toBeVisible();
+  await page.evaluate(() => {
+    window.app.solarSystemModule.seekToDate('2000-01-01');
+    window.app.updateSimulationDate(true);
+  });
+  await expect(page.locator('#ephemeris-range-notice')).toBeHidden();
+});
+
+test('loads device-budgeted Earth, Mars and moon textures', async ({ page }) => {
+  await openApp(page);
+  const expected = await page.evaluate(async () => {
+    const { CONFIG } = await import('/src/modules/utils.js');
+    const high = CONFIG.QUALITY.textureSize > 1024;
+    return { earth: high ? 2048 : 1000, mars: high ? 2048 : 1000, moon: high ? 2048 : 1024, io: high ? 2048 : 1024, ganymede: high ? 2048 : 1024 };
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const solar = window.app.solarSystemModule;
+    return Object.fromEntries(['earth', 'mars', 'moon', 'io', 'ganymede'].map(id => {
+      const object = solar.planets[id] || solar.moons[id];
+      return [id, object.material.map.image.width];
+    }));
+  })).toEqual(expected);
+});
+
+test.describe('optional spacecraft media', () => {
+test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+test('spacecraft use live translation keys and Hubble retains its root and LOD after model loading', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => {
+    const grip = window.app.sceneManager.controllerGrips[1];
+    window.testControllerModel = grip.children.find(child => Object.hasOwn(child, 'motionController'));
+    grip.dispatchEvent({
+      type: 'connected',
+      data: { handedness: 'right', targetRayMode: 'tracked-pointer', profiles: ['oculus-touch-v3'], gamepad: { axes: [0, 0, 0, 0], buttons: [] } }
+    });
+  });
+  await page.route('**/models/spacecraft/hubble.glb', route => route.abort());
+  const fallback = await page.evaluate(async () => {
+    const solar = window.app.solarSystemModule;
+    solar.setSpacecraftModelMode('imported');
+    const hubble = window.app.findObjectByNavigationValue('hubble');
+    await solar._loadSpacecraftModel(hubble);
+    return {
+      status: hubble.userData.modelState.status,
+      visible: hubble.userData.lod.detail.children.every(child => child.visible)
+    };
+  });
+  expect(fallback).toEqual({ status: 'fallback', visible: true });
+  await page.unroute('**/models/spacecraft/hubble.glb');
+  const assetErrors = [];
+  page.on('console', message => { if (message.type() === 'error') assetErrors.push(message.text()); });
+  const result = await page.evaluate(async () => {
+    const app = window.app;
+    const solar = app.solarSystemModule;
+    const keys = ['iss', 'hubble', 'jwst', 'juno', 'cassini', 'voyager-1', 'new-horizons'];
+    const errors = [];
+    const earthLabel = solar.planets.earth.userData.label.material.map.image.toDataURL();
+    let translatedLabel;
+    for (const language of ['nl', 'fr', 'de', 'es', 'pt', 'en']) {
+      await window.setLanguage(language);
+      if (language === 'nl') translatedLabel = solar.planets.earth.userData.label.material.map.image.toDataURL();
+      for (const key of keys) {
+        const object = app.findObjectByNavigationValue(key);
+        const info = solar.getObjectInfo(object);
+        if (info.description !== window.t(`desc${object.userData.translationKey}`)) errors.push(`${language}: ${key} description`);
+        if (info.funFact !== window.t(`funFact${object.userData.translationKey}`)) errors.push(`${language}: ${key} fact`);
+      }
+    }
+    const hubble = app.findObjectByNavigationValue('hubble');
+    const radius = hubble.userData.lod.radius;
+    await solar._loadSpacecraftModel(hubble);
+    const mappedMaterials = new Set();
+    hubble.userData.lod.detail.children.at(-1).traverse(child => {
+      if (!child.isMesh || !child.visible) return;
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      for (const material of materials) {
+        if (material.map?.image?.width > 1) mappedMaterials.add(material);
+      }
+    });
+    return {
+      errors, labelChanged: earthLabel !== translatedLabel, status: hubble.userData.modelState.status,
+      mappedMaterials: mappedMaterials.size,
+      sameRoot: solar.pickableObjects.includes(hubble) && solar.satellites.includes(hubble),
+      sameRadius: radius === hubble.userData.lod.radius,
+      modelChildren: hubble.userData.lod.detail.children.filter(child => child.visible).length
+    };
+  });
+  expect(result.errors).toEqual([]);
+  expect(result.labelChanged).toBe(true);
+  expect(result.status).toBe('ready');
+  expect(result.mappedMaterials).toBe(5);
+  expect(result.sameRoot).toBe(true);
+  expect(result.sameRadius).toBe(true);
+  expect(result.modelChildren).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.testControllerModel.children.length), { timeout: 30_000 }).toBeGreaterThan(0);
+  expect(assetErrors).toEqual([]);
+});
+
+test('spacecraft appearance settings gate loading, share Voyager resources and persist', async ({ page }) => {
+  const diagnostics = collectDiagnostics(page);
+  const modelRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.includes('/models/spacecraft/')) modelRequests.push(request.url());
+  });
+  await openApp(page);
+  await page.evaluate(() => window.app.sceneManager.renderer.setAnimationLoop(null));
+  expect(modelRequests).toEqual([]);
+  await page.locator('#object-dropdown').selectOption('iss');
+  const initial = await page.evaluate(async () => {
+    const { IS_MOBILE, IS_LOW_POWER } = await import('/src/modules/utils.js');
+    const solar = window.app.solarSystemModule;
+    const iss = window.app.findObjectByNavigationValue('iss');
+    await solar._loadSpacecraftModel(iss);
+    return { imported: !IS_MOBILE && !IS_LOW_POWER, ready: iss.userData.modelState?.status === 'ready', radius: iss.userData.lod.radius };
+  });
+  expect(initial.ready).toBe(initial.imported);
+  expect(modelRequests.length).toBe(initial.imported ? 1 : 0);
+
+  await openModalFromButton(page, '#settings-button', '#settings-modal');
+  const selector = page.getByLabel('Spacecraft appearance', { exact: true });
+  await expect(selector).toHaveValue('auto');
+  await selector.selectOption('procedural');
+  expect(await page.evaluate(() => window.app.solarSystemModule._spacecraftModelAssets.size)).toBe(0);
+  await selector.selectOption('imported');
+  await page.locator('#settings-close-btn').click();
+  await expect.poll(() => page.evaluate(() => window.app.findObjectByNavigationValue('iss').userData.modelState?.status)).toBe('ready');
+  expect(await page.evaluate(() => window.app.findObjectByNavigationValue('iss').userData.lod.radius)).toBe(initial.radius);
+  await page.locator('#object-dropdown').selectOption('voyager-1');
+  await page.locator('#object-dropdown').selectOption('voyager-2');
+  const result = await page.evaluate(async () => {
+    const solar = window.app.solarSystemModule;
+    const first = window.app.findObjectByNavigationValue('voyager-1');
+    const second = window.app.findObjectByNavigationValue('voyager-2');
+    await Promise.all([solar._loadSpacecraftModel(first), solar._loadSpacecraftModel(second)]);
+    const meshes = object => {
+      const result = [];
+      object.userData.modelState.model.traverse(child => { if (child.isMesh) result.push(child); });
+      return result;
+    };
+    const a = meshes(first);
+    const b = meshes(second);
+    const textures = new Set();
+    a.forEach(mesh => Object.values(mesh.material).forEach(value => { if (value?.isTexture) textures.add(value); }));
+    window.modelDisposals = { geometry: 0, texture: 0 };
+    new Set(a.map(mesh => mesh.geometry)).forEach(geometry => geometry.addEventListener('dispose', () => window.modelDisposals.geometry++));
+    textures.forEach(texture => texture.addEventListener('dispose', () => window.modelDisposals.texture++));
+    return {
+      shared: a.every((mesh, index) => mesh.geometry === b[index].geometry && mesh.material === b[index].material),
+      dimensions: [...textures].map(texture => [texture.image.width, texture.image.height]),
+      rootsIntact: [first, second].every(craft => solar.pickableObjects.includes(craft) && solar.spacecraft.includes(craft)),
+      importedChildren: first.userData.lod.detail.children.filter(child => child.visible).length
+    };
+  });
+  expect(result.shared).toBe(true);
+  expect(result.dimensions).toEqual([[512, 512], [512, 512]]);
+  expect(result.rootsIntact).toBe(true);
+  expect(result.importedChildren).toBe(1);
+  expect(modelRequests.filter(url => url.endsWith('/voyager.glb'))).toHaveLength(1);
+
+  await openModalFromButton(page, '#settings-button', '#settings-modal');
+  await selector.selectOption('procedural');
+  expect(await page.evaluate(() => window.modelDisposals)).toEqual({ geometry: 4, texture: 2 });
+  expect(await page.evaluate(() => window.app.solarSystemModule._lodCraft.every(craft =>
+    !craft.userData.modelState && craft.userData.lod.detail.children.every(child => child.visible)
+  ))).toBe(true);
+  await selector.selectOption('imported');
+  await expect.poll(() => page.evaluate(() => window.app.findObjectByNavigationValue('voyager-2').userData.modelState?.status)).toBe('ready');
+  const reloadedWidths = await page.evaluate(() => {
+    const widths = [];
+    window.app.findObjectByNavigationValue('voyager-2').userData.modelState.model.traverse(child => {
+      if (child.isMesh && child.material.map) widths.push(child.material.map.image.width);
+    });
+    return widths;
+  });
+  expect(reloadedWidths.length).toBeGreaterThan(0);
+  expect(reloadedWidths.every(width => width === 512)).toBe(true);
+  await selector.selectOption('procedural');
+  await page.reload();
+  await page.waitForFunction(() => window.app?._experienceStarted && document.querySelector('#loading')?.classList.contains('hidden'));
+  await expect(selector).toHaveValue('procedural');
+  const requestsBeforeSelection = modelRequests.length;
+  await page.locator('#object-dropdown').selectOption('iss');
+  await page.evaluate(() => window.app.solarSystemModule._loadSpacecraftModel(window.app.findObjectByNavigationValue('iss')));
+  expect(modelRequests).toHaveLength(requestsBeforeSelection);
+  expect(diagnostics).toEqual([]);
+});
+});
+
+test('mobile selection preserves a clear subject and keyboard-accessible sound control', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => window.setLanguage('de'));
+  for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    await page.locator('#object-dropdown').selectOption('earth');
+    await expect.poll(() => page.evaluate(() => window.app.solarSystemModule._focusTransitionActive)).toBe(false);
+    const layout = await page.evaluate(async () => {
+      const THREE = await import('three');
+      const { solarSystemModule: solar, sceneManager } = window.app;
+      const point = solar.planets.earth.getWorldPosition(new THREE.Vector3()).project(sceneManager.camera);
+      const rect = id => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      };
+      return {
+        subjectY: (1 - point.y) * innerHeight / 2,
+        info: rect('info-panel'), speed: rect('speed-control'), footer: rect('main-footer'),
+        collapsed: document.getElementById('speed-control').classList.contains('collapsed')
+      };
+    });
+    expect(layout.collapsed).toBe(true);
+    expect(layout.speed.bottom).toBeLessThan(layout.info.top);
+    expect(layout.subjectY).toBeLessThan(layout.info.top);
+    expect(layout.info.bottom).toBeLessThanOrEqual(layout.footer.top);
+  }
+  await page.locator('#settings-button').click();
+  const checkbox = page.locator('#sound-toggle');
+  await page.locator('#language-selector').focus();
+  await page.keyboard.press('Tab');
+  await expect(checkbox).toBeFocused();
+  const before = await checkbox.isChecked();
+  await page.keyboard.press('Space');
+  expect(await checkbox.isChecked()).toBe(!before);
+  expect(await page.locator('#settings-button').getAttribute('aria-label')).not.toBe('Open settings');
+  await page.evaluate(async () => {
+    const { showFatalError } = await import('/src/modules/FatalError.js');
+    window.testResetCount = 0;
+    document.getElementById('reset-view').addEventListener('click', () => window.testResetCount++);
+    showFatalError(new Error('Fatal shortcut isolation'));
+  });
+  await page.keyboard.press('r');
+  expect(await page.evaluate(() => window.testResetCount)).toBe(0);
+});
+
 test('uses watchable educational pacing and real scientific periods while preserving pause', async ({ page }) => {
   await openApp(page);
+  if (await page.locator('#speed-control').evaluate(panel => panel.classList.contains('collapsed'))) {
+    await page.locator('#speed-toggle').click();
+  }
   await expect(page.locator('#time-speed-label')).toHaveText('1x');
   await expect(page.locator('#speed-mode-label')).toHaveText('Educational');
   await expect(page.locator('.simulation-date')).toBeHidden();
@@ -1328,7 +1598,7 @@ test('uses watchable educational pacing and real scientific periods while preser
   await expect(page.locator('#speed-mode-label')).toHaveText('Scientific');
   await expect(page.locator('#time-speed-label')).toHaveText('Paused');
   await expect(page.locator('.simulation-date')).toBeVisible();
-  await expect(page.locator('#speed-timing-label')).toBeHidden();
+  await expect(page.locator('#speed-timing-label')).toHaveText('Moon positions are illustrative, not date-accurate.');
 });
 
 test('scales educational motion with the slider and supports pause and reverse', async ({ page }) => {
@@ -1475,13 +1745,20 @@ test('shows meaningful sizes and accurate moon wording', async ({ page }) => {
     await expect(page.locator('#object-description')).not.toContainText('many more small ones');
   }
   await page.locator('#object-dropdown').selectOption('moon');
-  await expect(page.locator('#object-size')).toHaveText('3,474 km diameter');
+  await expect(page.locator('#object-size')).toHaveText('≈ 3,474 km mean diameter');
+  await page.evaluate(() => window.app.solarSystemModule.setSpacecraftModelMode('imported'));
+  for (const id of ['iss', 'voyager-1', 'hubble']) {
+    await page.locator('#object-dropdown').selectOption(id);
+    await expect.poll(() => page.evaluate(id =>
+      window.app.findObjectByNavigationValue(id).userData.modelState?.status, id
+    ), { timeout: 30_000 }).toBe('ready');
+  }
   await page.locator('#object-dropdown').selectOption('orion-nebula');
-  await expect(page.locator('#object-size')).toHaveText('~25 light-years across');
+  await expect(page.locator('#object-size')).toHaveText('≈ 25 light-years across; diffuse edges');
   await page.locator('#object-dropdown').selectOption('constellation-orion');
   await expect(page.locator('#object-size')).toContainText('region of the sky');
   await page.locator('#object-dropdown').selectOption('crab-nebula');
-  await expect(page.locator('#object-size')).toHaveText('Physical size unavailable');
+  await expect(page.locator('#object-size')).toHaveText('≈ 11 light-years across; diffuse edges');
 });
 
 test('keeps mobile footer controls visible and reachable', async ({ page }) => {
@@ -1800,13 +2077,13 @@ test('keeps core navigation and controls working', async ({ page }) => {
   await openModalFromButton(page, '#help-button', '#help-modal');
   await expect(page.locator('#help-modal')).not.toHaveClass(/hidden/);
   await expect(page.locator('#help-content')).toContainText(/Mouse|Touch|VR|Keyboard/i);
-  await page.locator('button[aria-label="Close help dialog"]').click({ force: true });
+  await page.locator('#help-modal').getByRole('button', { name: 'Close', exact: true }).click({ force: true });
   await expect(page.locator('#help-modal')).toHaveClass(/hidden/);
 
   await openModalFromButton(page, '#settings-button', '#settings-modal');
   await expect(page.locator('#settings-modal')).not.toHaveClass(/hidden/);
   await expect(page.locator('#settings-modal')).toContainText(`v${APP_VERSION}`);
-  await page.locator('button[aria-label="Close settings dialog"]').click({ force: true });
+  await page.locator('#settings-modal').getByRole('button', { name: 'Close', exact: true }).click({ force: true });
   await expect(page.locator('#settings-modal')).toHaveClass(/hidden/);
 
   // Verify #speed-control stays at its CSS top (~72px) on window resize (does not jump to 100px)
@@ -1892,5 +2169,27 @@ test('registers PWA assets and service worker', async ({ page, browserName }) =>
   });
   expect(serviceWorkerState.scriptURL).toContain('/sw.js');
 
+  await expect.poll(() => page.locator('#offline-cache-status').getAttribute('data-i18n')).toBe('offlineCacheReady');
+  await page.evaluate(async () => {
+    const name = (await caches.keys()).find(key => /^space-voyage-v\d/.test(key));
+    const cache = await caches.open(name);
+    if (!(await cache.delete('./textures/planets/mars_2k.webp'))) throw new Error('Expected the cached Mars media');
+    navigator.serviceWorker.controller.postMessage({ type: 'GET_OFFLINE_STATUS' });
+  });
+  await expect.poll(() => page.locator('#offline-cache-status').getAttribute('data-i18n')).toBe('offlineCachePartial');
+  await page.locator('#settings-button').click();
+  await page.locator('#offline-cache-retry').click();
+  await expect.poll(() => page.locator('#offline-cache-status').getAttribute('data-i18n')).toBe('offlineCacheReady');
+  await page.context().setOffline(true);
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
+    await expect(page.locator('#offline-indicator')).toBeVisible();
+    await expect.poll(() => page.locator('#offline-cache-status').getAttribute('data-i18n')).toBe('offlineCacheReady');
+    await page.locator('#object-dropdown').selectOption('moon');
+    await expect(page.locator('#object-size')).toHaveText('≈ 3,474 km mean diameter');
+  } finally {
+    await page.context().setOffline(false);
+  }
   expect(diagnostics).toEqual([]);
 });

@@ -51,6 +51,7 @@ export async function clearPWAOwnedStorage({
     databaseFactory = globalThis.indexedDB,
     documentBase = globalThis.document?.baseURI
 } = {}) {
+    globalThis.dispatchEvent?.(new Event('space-voyage-storage-reset'));
     const failures = [];
     const attempt = async (store, operation) => {
         try {

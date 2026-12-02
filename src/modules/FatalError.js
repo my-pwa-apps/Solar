@@ -13,6 +13,7 @@
  */
 import { APP_VERSION } from './utils.js';
 import { clearPWAOwnedStorage } from './PWAStorage.js';
+import { focusTrap } from './FocusTrap.js';
 
 const OVERLAY_ID = 'fatal-error';
 
@@ -103,7 +104,8 @@ export function showFatalError(message, cause) {
     overlay.append(panel);
     document.body.appendChild(overlay);
 
-    // The overlay is the only thing the user can act on, so put focus on it
-    // rather than leaving it on whatever the failed boot last touched.
-    overlay.querySelector('button')?.focus();
+    for (const child of document.body.children) {
+        if (child !== overlay) child.inert = true;
+    }
+    focusTrap.open(overlay);
 }

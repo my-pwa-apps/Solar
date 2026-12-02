@@ -71,7 +71,7 @@ test('every three.js addon and transitive module the app imports is self-hosted 
 
   const [indexHtml, serviceWorker] = await Promise.all([readText('index.html'), readText('sw.js')]);
 
-  // CSP script-src must be self + importmap hashes only (no external CDN).
+  // CSP must keep scripts self-hosted, including the optional WASM decoder.
   const cspMatch = indexHtml.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
   expect(cspMatch, 'CSP meta tag must exist').not.toBeNull();
   expect(cspMatch[1]).not.toContain('cdn.jsdelivr.net');
@@ -92,7 +92,7 @@ test('every three.js addon and transitive module the app imports is self-hosted 
     expect(file, `${file} must use the pinned three.js version`).toContain(`three@${pinnedVersion}/`);
   }
 
-  // Collect the addon specifiers actually imported by application code, then
+  // Collect static and lazy addon imports from application code, then
   // recursively walk their relative imports inside vendor/three@<version>/examples/jsm/
   // so that missing transitive modules (Pass.js, shaders, GLTFLoader, etc.) fail the build.
   const sourceFiles = ['src/main.js', 'src/modules/SceneManager.js', 'src/modules/SolarSystemModule.js', 'src/modules/utils.js'];
@@ -101,7 +101,7 @@ test('every three.js addon and transitive module the app imports is self-hosted 
 
   for (const file of sourceFiles) {
     const source = await readText(file);
-    for (const match of source.matchAll(/from 'three\/addons\/([^']+)'/g)) {
+    for (const match of source.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*)['"]three\/addons\/([^'"]+)['"]/g)) {
       queue.push(match[1]);
     }
   }

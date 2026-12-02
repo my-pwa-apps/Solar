@@ -1,94 +1,81 @@
-# Attribution and Licenses
+# Asset credits and licenses
 
-## Planetary Textures
+Space Voyage is an educational approximation. Image maps may contain enhanced
+colors, reconstructed areas or artistic content; they are not measurement data.
+All runtime assets are self-hosted. No endorsement by NASA, its partners, or
+controller manufacturers is implied. Credits are also linked from Settings.
 
-This project uses planetary textures from multiple sources, all properly licensed for use in this open-source project.
+## Selected polish assets
 
----
+| Shipped files | Source and credit | Terms and modifications |
+| --- | --- | --- |
+| `textures/moons/moon_1k.webp`, `moon_2k.webp` | [NASA CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/), NASA's Scientific Visualization Studio; NASA/LRO/LROC. Source: `lroc_color_2k.jpg`, updated 2025 color map. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Converted JPEG to WebP (quality 87); 1K derivative resized with Lanczos. Includes polar fill; not a new scientific data product. |
+| `textures/planets/mars_2k.webp` | [Solar System Scope textures](https://www.solarsystemscope.com/textures/), Solar System Scope / INOVE. Source: `2k_mars.jpg`. | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted to WebP (quality 87), 2048 x 1024. Enhanced/processed surface map, not an unprocessed photograph. |
+| `models/spacecraft/hubble.glb` | [NASA 3D Resources: Hubble Space Telescope (A)](https://science.nasa.gov/3d-resources/hubble-space-telescope-a/), NASA. Catalog published March 28, 2025. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Original GLB, unchanged; centered and uniformly normalized at runtime. 7,672 triangles, 5 materials, embedded images. A visual representation, not an engineering model. |
+| `models/spacecraft/iss.glb` | [NASA 3D Resources: International Space Station (ISS) (A)](https://science.nasa.gov/3d-resources/international-space-station-iss-a/), NASA/Ames Research Center. Catalog published April 7, 2025. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Original 39,708-byte GLB, unchanged; centered and uniformly normalized at runtime. 6,642 triangles, 6 materials, no image textures. Simplified configuration, not a current engineering reference. |
+| `models/spacecraft/voyager.glb` | [NASA 3D Resources: Voyager Probe (B)](https://science.nasa.gov/3d-resources/voyager-probe-b/), NASA. Catalog published April 18, 2025. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Derived from `Voyager Probe (B).glb`: removed redundant embedded PNG fallbacks, resized both 1024px images to 512px, re-encoded as WebP quality 90. WebP support required. Geometry unchanged (20,390 triangles); centered/normalized at runtime. Shared by Voyager 1 and 2 as an illustrative representation, not a per-mission engineering model. |
+| `vendor/xr-input-profiles/` | [WebXR Input Profiles assets](https://github.com/immersive-web/webxr-input-profiles), `@webxr-input-profiles/assets` **1.0.20**, copyright 2019 Amazon. | [MIT license](vendor/xr-input-profiles/LICENSE.md), upstream [notes and trademark restrictions](vendor/xr-input-profiles/README.md). Selected `generic-trigger`, `oculus-touch-v2`, `oculus-touch-v3`, `meta-quest-touch-plus`; generated profile index trimmed to those assets. Controller trademarks are not licensed for endorsement or alternate skins. |
+| `vendor/three@0.186.1/examples/jsm/libs/draco/` | [Google Draco](https://github.com/google/draco), distributed with Three.js 0.186.1. | [Apache 2.0](vendor/three@0.186.1/examples/jsm/libs/draco/LICENSE). Unmodified glTF WASM decoder and wrapper, matching upstream [distribution notes](vendor/three@0.186.1/examples/jsm/libs/draco/README.md). |
 
-## Current Texture Sources
+NASA media is not covered by a blanket "everything is public domain" promise.
+Individual third-party credits, protected identifiers, no-endorsement conditions,
+and promotional/commercial restrictions still apply. Recheck the linked source
+and usage terms for a new use or redistribution context.
 
-### Phase 1: External Repository Backup (Downloaded October 2025)
+The NASA JWST (B) download was evaluated but **is not shipped**: about 99,239
+triangles and 36 materials did not justify replacing the lightweight procedural
+model. No new Parker Solar Probe object has been added.
 
-All textures have been downloaded and self-hosted to ensure reliability and offline functionality.
+## Existing textures and provenance limits
 
-#### threex.planets by Jerome Etienne
-- **License:** MIT License
-- **Repository:** https://github.com/jeromeetienne/threex.planets
-- **Textures Used:**
-  - Sun (`sun.jpg`)
-  - Mercury (`mercury.jpg`)
-  - Venus (`venus.jpg`)
-  - Earth 1K (`earth_1k.jpg`)
-  - Mars 1K (`mars_1k.jpg`)
-  - Jupiter (`jupiter.jpg`)
-  - Saturn (`saturn.jpg`)
-  - Uranus (`uranus.jpg`)
-  - Neptune (`neptune.jpg`)
-  - Moon 1K (`moon_1k.jpg`)
-- **Credit:** Jerome Etienne - https://github.com/jeromeetienne
-- **Notes:** Excellent starter textures from the threex.planets extension for Three.js
+The previous attribution file described an October 2025 JPEG download set, not
+the current WebP inventory. That historical account is **not proof** of each
+current file's upstream origin or reuse rights.
 
-#### three.js by Mr.doob and contributors
-- **License:** MIT License
-- **Repository:** https://github.com/mrdoob/three.js
-- **Textures Used:**
-  - Earth Atmosphere 2K (`earth_atmos_2k.jpg`)
-  - Moon 1K (`moon_threejs_1k.jpg`)
-- **Credit:** three.js authors - https://threejs.org
-- **Notes:** High-quality example textures from the official Three.js repository
+The existing application source explicitly identifies
+`textures/dwarf-planets/{haumea,makemake,eris}_2k.webp` as
+[Solar System Scope](https://www.solarsystemscope.com/textures/) assets,
+**CC BY 4.0**, credit **Solar System Scope / INOVE**. Their surface maps are
+fictional/artistic; these objects do not have resolved photographic surface maps.
+The WebP derivatives differ from the source JPEGs. The precise historical
+conversion settings have not been recovered.
 
----
+The following legacy files are retained, not newly certified or relicensed.
+Their exact original downloads and derivative history remain a **provenance
+release gate**. Do not treat repository availability, a NASA-like appearance,
+or an MIT-licensed downloader as a license to an underlying image.
 
-## Planned: NASA Public Domain Sources
+| Directory | Retained legacy inventory requiring original-source reconciliation |
+| --- | --- |
+| `textures/planets/` | Sun, Mercury, Venus, Earth (1K, 2K and atmosphere), Mars 1K, Jupiter, Saturn, Uranus and Neptune maps |
+| `textures/moons/` | All pre-existing moon maps except the replaced NASA Moon files above |
+| `textures/dwarf-planets/` | Pluto and Ceres maps |
+| Other texture directories | Nebula, galaxy, star-field and any other pre-existing image maps |
 
-### NASA/JPL/USGS Textures (Future Enhancement)
+Earth now selects the **already-shipped** 2K map on higher-quality devices;
+this is not a claim that its provenance was newly verified. Io and Ganymede
+legacy 4K maps were resized to actual 2K, with new 1K mobile derivatives
+(Lanczos, WebP quality 87/85). This reduces their estimated combined RGBA8
+full-mipmap storage from about 85.3 MiB to 21.3 MiB at 2K, or 5.3 MiB at 1K.
+Those are format-based estimates, not measured GPU memory.
 
-We plan to supplement or replace current textures with NASA public domain imagery for improved quality and scientific accuracy.
+For unresolved imagery, the historically cited upstream projects were:
 
-#### NASA Solar System Exploration
-- **URL:** https://solarsystem.nasa.gov/resources/
-- **License:** Public Domain (unless otherwise noted)
-- **Quality:** 2K-8K resolution
-- **Credit:** NASA/JPL-Caltech
+- [threex.planets](https://github.com/jeromeetienne/threex.planets), Jerome
+  Etienne, MIT for its code and distributed materials as documented upstream.
+- [three.js](https://github.com/mrdoob/three.js), three.js authors, MIT for
+  the library; individual example media must still be checked separately.
 
-#### USGS Astrogeology Science Center
-- **URL:** https://astrogeology.usgs.gov/search
-- **License:** Public Domain
-- **Quality:** Scientific-grade planetary maps
-- **Credit:** USGS Astrogeology Science Center
+## Software notices
 
-#### NASA 3D Resources
-- **URL:** https://nasa3d.arc.nasa.gov/
-- **License:** Public Domain
-- **Quality:** Professional CGI models and textures
-- **Credit:** NASA
+The self-hosted Three.js release retains its [MIT license](vendor/three@0.186.1/LICENSE).
+WebXR Input Profiles and Draco retain their separate notices linked above.
+These third-party licenses do not establish the application's own copyright
+holder or replace an application-level license declaration.
 
-#### NASA Visible Earth (Earth Textures)
-- **URL:** https://visibleearth.nasa.gov/
-- **License:** Public Domain
-- **Quality:** Up to 21600x10800 (Blue Marble)
-- **Credit:** NASA Earth Observatory
+Historical MIT notice retained for the previously attributed upstream sources:
 
----
-
-## License Compliance
-
-### MIT License (threex.planets & three.js)
-
-Both threex.planets and three.js are licensed under the MIT License, which permits:
-- ✅ Commercial use
-- ✅ Modification
-- ✅ Distribution
-- ✅ Private use
-
-**Requirements:**
-- Include copyright notice (done in this file)
-- Include license text (done in this file)
-
-#### MIT License Text
-
-```
+```text
 MIT License
 
 Copyright (c) 2011-2024 Jerome Etienne (threex.planets)
@@ -113,126 +100,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### NASA Public Domain
+## Procedural fallbacks and scientific limits
 
-NASA media (images, videos, audio files) are generally in the public domain and may be used for educational or informational purposes without explicit permission. However, proper credit should be given.
+Procedural maps and spacecraft remain available if optional media cannot load.
+The 1800-2050 JPL Table 1 planetary approximation is not a precision ephemeris;
+the interface warns when extrapolating beyond that interval. Moon phases,
+compressed comet paths, historical spacecraft orbits and linear deep-space
+probe extrapolations remain illustrative.
 
-**NASA Media Usage Guidelines:**
-- ✅ Free to use for educational, informational, and non-commercial purposes
-- ✅ Credit NASA and specific mission (e.g., "NASA/JPL-Caltech")
-- ✅ No endorsement implied
-- ⚠️ Check individual images - some may have restrictions if from international partners
-
-**Recommended Credit Format:**
-```
-Planetary textures courtesy of NASA/JPL-Caltech and USGS Astrogeology Science Center.
-```
-
----
-
-## Credits by Planet/Object
-
-### Current Sources
-
-| Planet/Object | Source | Creator | License |
-|--------------|--------|---------|---------|
-| Sun | threex.planets | Jerome Etienne | MIT |
-| Mercury | threex.planets | Jerome Etienne | MIT |
-| Venus | threex.planets | Jerome Etienne | MIT |
-| Earth (1K) | threex.planets | Jerome Etienne | MIT |
-| Earth Atmosphere (2K) | three.js | Mr.doob et al. | MIT |
-| Mars (1K) | threex.planets | Jerome Etienne | MIT |
-| Jupiter | threex.planets | Jerome Etienne | MIT |
-| Saturn | threex.planets | Jerome Etienne | MIT |
-| Uranus | threex.planets | Jerome Etienne | MIT |
-| Neptune | threex.planets | Jerome Etienne | MIT |
-| Moon (1K) | threex.planets | Jerome Etienne | MIT |
-| Moon (1K alt) | three.js | Mr.doob et al. | MIT |
-
-### Future NASA Sources (Planned)
-
-| Planet/Object | Mission/Source | Credit | License |
-|--------------|----------------|--------|---------|
-| Sun | SDO | NASA/SDO | Public Domain |
-| Mercury | MESSENGER | NASA/JHU APL/USGS | Public Domain |
-| Venus | Magellan | NASA/JPL | Public Domain |
-| Earth | Blue Marble | NASA/GSFC | Public Domain |
-| Moon | LRO | NASA/GSFC/ASU | Public Domain |
-| Mars | Viking/MGS/MRO | NASA/JPL/USGS | Public Domain |
-| Jupiter | Juno/Cassini | NASA/JPL-Caltech/SwRI | Public Domain |
-| Saturn | Cassini | NASA/JPL-Caltech/SSI | Public Domain |
-| Uranus | Voyager 2 | NASA/JPL-Caltech | Public Domain |
-| Neptune | Voyager 2 | NASA/JPL-Caltech | Public Domain |
-
----
-
-## Procedural Textures
-
-In addition to photographic textures, this project includes procedurally generated textures created by the application itself using:
-- **Three.js** (MIT License) - WebGL rendering
-- **Canvas API** - Procedural generation algorithms
-- **Custom algorithms** - Fractal noise, Perlin noise, etc.
-
-These procedural textures serve as fallbacks when network textures fail to load or for planets without photographic data.
-
----
-
-## Other Assets
-
-### Three.js Library
-- **License:** MIT License
-- **Repository:** https://github.com/mrdoob/three.js
-- **Usage:** 3D rendering engine
-- **Credit:** three.js authors
-
-### Font Awesome Icons (if used)
-- **License:** Font Awesome Free License
-- **URL:** https://fontawesome.com/
-- **Usage:** UI icons
-
----
-
-## How to Credit This Project
-
-If you use or modify this project, please include:
-
-```
-Solar System Visualization
-Original by: [Your Name/Organization]
-Planetary textures: Jerome Etienne (threex.planets), three.js authors, NASA/JPL-Caltech
-License: [Your chosen license]
-```
-
----
-
-## Disclaimer
-
-This is an educational visualization project. Planetary data and textures are used for educational and informational purposes. No endorsement by NASA, JPL, USGS, or other organizations is implied.
-
-Orbital parameters and physical properties are approximations for visualization purposes and should not be used for scientific calculations.
-
----
-
-## Updates and Changes
-
-### October 2025
-- ✅ Downloaded and self-hosted all external textures
-- ✅ Documented current sources and licenses
-- 📋 Planned NASA texture integration for higher quality
-
-### Future
-- Replace with NASA public domain textures where quality improvements exist
-- Add higher resolution variants (2K, 4K) for capable devices
-- Implement adaptive texture loading based on device capabilities
-
----
-
-## Contact
-
-For questions about texture licensing or attribution, please open an issue on the project repository.
-
-For NASA media usage questions, visit: https://www.nasa.gov/multimedia/guidelines/index.html
-
----
-
-**Last Updated:** October 16, 2025
+Source verification for newly acquired assets is a practical provenance check,
+not legal certification. Report a missing credit through the repository issues.

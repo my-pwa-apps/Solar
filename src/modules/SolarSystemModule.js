@@ -5,13 +5,22 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // CSS2DObject removed — labels use THREE.Sprite (CanvasTexture) so they render in VR
 import { TEXTURE_CACHE } from './TextureCache.js';
-import { CONFIG, DEBUG, IS_MOBILE, prefersReducedMotion, TextureGeneratorUtils, MaterialFactory, CoordinateUtils, ConstellationFactory, GeometryFactory } from './utils.js';
+import { CONFIG, DEBUG, IS_MOBILE, IS_LOW_POWER, prefersReducedMotion, TextureGeneratorUtils, MaterialFactory, CoordinateUtils, ConstellationFactory, GeometryFactory } from './utils.js';
 import { SEMI_MAJOR_AXIS_AU, ASTRONOMICAL_DATA, SCIENTIFIC_ORBITAL_PERIODS, SCIENTIFIC_MOON_ORBITAL_PERIODS, SCIENTIFIC_ORBITAL_ELEMENTS, SCIENTIFIC_MOON_ORBITAL_ELEMENTS, PLANET_ELEMENTS_J2000 } from './solarSystemData.js';
 import { toJulianDate as convertToJulianDate, sunRightAscension, solveKepler, meanToTrueAnomaly, keplerianPosition } from './ephemeris.js';
+import { safeGetItem, safeSetItem } from './storage.js';
 
 // i18n.js initializes before app startup and exposes translations through window.t
 // Late-binding: always delegate to window.t at call time (not captured at import time)
 const t = (key) => (window.t || ((k) => k))(key);
+
+const SPACECRAFT_MODELS = {
+ iss: './models/spacecraft/iss.glb',
+ hubble: './models/spacecraft/hubble.glb',
+ voyager1: './models/spacecraft/voyager.glb',
+ voyager2: './models/spacecraft/voyager.glb'
+};
+const SPACECRAFT_MODEL_MODES = ['auto', 'imported', 'procedural'];
 
 // Approximate mean diameters in km; irregular moons are represented by a mean.
 // NASA: https://www.nasa.gov/wp-content/uploads/2009/12/solar_system_moons_lithograph_h.pdf
@@ -252,6 +261,11 @@ export class SolarSystemModule {
  this._lodPosition = new THREE.Vector3();
  this._lodCraft = [];
  this._resourceGeneration = 0;
+ const modelMode = safeGetItem('spacecraftModelMode') || 'auto';
+ if (!SPACECRAFT_MODEL_MODES.includes(modelMode)) console.warn('[Models] Invalid saved spacecraft model mode:', modelMode);
+ this.spacecraftModelMode = SPACECRAFT_MODEL_MODES.includes(modelMode) ? modelMode : 'auto';
+ this._spacecraftModelAssets = new Map();
+ this._spacecraftModelGeneration = 0;
 
  // Frame counters for throttled animations (initialised here, not lazily in update)
  this._starTwinkleFrame = 0;
@@ -1410,7 +1424,7 @@ export class SolarSystemModule {
  // as a color-map fallback; it would make Earth appear as an all-white cloud
  // ball. If the surface texture fails, fall through to the procedural generator.
  const primary = [
- './textures/planets/earth_1k.webp'
+ size > 1024 ? './textures/planets/earth_2k.webp' : './textures/planets/earth_1k.webp'
  ];
  // No external fallbacks - use procedural if local fails
  const pluginFallbacks = [];
@@ -1420,7 +1434,7 @@ export class SolarSystemModule {
  // Mars real texture loader
  createMarsTextureReal(size) {
  const primary = [
- './textures/planets/mars_1k.webp'
+ size > 1024 ? './textures/planets/mars_2k.webp' : './textures/planets/mars_1k.webp'
  ];
  return this.loadPlanetTextureReal('Mars', primary, this.createMarsTexture, size, []);
  }
@@ -1461,7 +1475,7 @@ export class SolarSystemModule {
  createMoonTextureReal(size) {
  const primary = [
  // Local self-hosted textures
- './textures/moons/moon_2k.webp',
+ size > 1024 ? './textures/moons/moon_2k.webp' : './textures/moons/moon_1k.webp',
  './textures/moons/moon_1k.webp',
  './textures/moons/moon_threejs_1k.webp'
  ];
@@ -1489,7 +1503,7 @@ export class SolarSystemModule {
  // Io texture loader - Volcanic surface with sulfur deposits (NASA Voyager/Galileo)
  createIoTextureReal(size) {
     const primary = [
-        './textures/moons/io_2k.webp'
+        size > 1024 ? './textures/moons/io_2k.webp' : './textures/moons/io_1k.webp'
     ];
     return this.loadPlanetTextureReal('Io', primary, this.createIoTexture, size, []);
  }
@@ -1505,7 +1519,7 @@ export class SolarSystemModule {
  // Ganymede texture loader - Largest moon in solar system (NASA Voyager/Galileo)
  createGanymedeTextureReal(size) {
     const primary = [
-        './textures/moons/ganymede_2k.webp'
+        size > 1024 ? './textures/moons/ganymede_2k.webp' : './textures/moons/ganymede_1k.webp'
     ];
     return this.loadPlanetTextureReal('Ganymede', primary, this.createMoonTexture, size, []);
  }
@@ -1631,6 +1645,11 @@ export class SolarSystemModule {
  const texture = new THREE.CanvasTexture(canvas);
  texture.needsUpdate = true;
  resolve(texture);
+ };
+ img.onerror = () => {
+ console.warn('[Textures] Cached Earth image could not be decoded; regenerating.');
+ TEXTURE_CACHE.cache.delete(cacheKey);
+ TEXTURE_CACHE.set(cacheKey, null).then(() => resolve(this.createEarthTexture(size)));
  };
  img.src = cachedDataURL;
  });
@@ -3304,7 +3323,7 @@ export class SolarSystemModule {
  
  if (moonId.includes('moon') && !moonId.includes('ganymede') && !moonId.includes('callisto')) {
  // Earth's Moon: REAL NASA LRO texture — no procedural normal/bump maps needed
- const moonTexture = this.createMoonTextureReal(2048);
+ const moonTexture = this.createMoonTextureReal(Math.min(CONFIG.QUALITY.textureSize, 2048));
  
  moonMaterial = new THREE.MeshStandardMaterial({
  map: moonTexture,
@@ -3335,7 +3354,7 @@ export class SolarSystemModule {
  if (DEBUG && DEBUG.enabled) console.log(`[Moon Texture] Created Deimos texture (1024x1024)`);
  } else if (moonId.includes('io')) {
  // Io: NASA Galileo photorealistic volcanic surface - most volcanically active body
- const ioTexture = this.createIoTextureReal(2048);
+ const ioTexture = this.createIoTextureReal(Math.min(CONFIG.QUALITY.textureSize, 2048));
  moonMaterial = MaterialFactory.createStandardMaterial({
  map: ioTexture,
  roughness: 0.75,
@@ -3357,7 +3376,7 @@ export class SolarSystemModule {
  if (DEBUG && DEBUG.enabled) console.log(`[Moon Texture] Loading Europa photorealistic texture (2048)`);
  } else if (moonId.includes('ganymede')) {
  // Ganymede: Largest moon in solar system, mix of old dark terrain and bright grooved terrain
- const ganymedeTexture = this.createGanymedeTextureReal(2048);
+ const ganymedeTexture = this.createGanymedeTextureReal(Math.min(CONFIG.QUALITY.textureSize, 2048));
  moonMaterial = MaterialFactory.createStandardMaterial({
  map: ganymedeTexture,
  roughness: 0.85,
@@ -4227,19 +4246,6 @@ export class SolarSystemModule {
  const heliopauseMesh = new THREE.Mesh(geometry, material);
  heliopauseMesh.name = 'heliopause';
 
- // Add a subtle wireframe ring at the equator for visibility
- const ringGeometry = new THREE.RingGeometry(heliopauseRadius - 2, heliopauseRadius + 2, 128);
- const ringMaterial = new THREE.MeshBasicMaterial({
- color: 0x6699dd,
- transparent: true,
- opacity: 0.15,
- side: THREE.BackSide,
- depthWrite: false
- });
- const equatorRing = new THREE.Mesh(ringGeometry, ringMaterial);
- equatorRing.rotation.x = Math.PI / 2;
- heliopauseMesh.add(equatorRing);
-
  heliopauseMesh.userData = {
  name: t('heliopause'),
  type: 'heliopause',
@@ -4971,6 +4977,16 @@ export class SolarSystemModule {
  }
 
  refreshLocalizedAssets() {
+ if (this.labels?.length) {
+ const visible = !!this.labelsVisible;
+ for (const label of this.labels) {
+ label.removeFromParent();
+ label.material.map?.dispose();
+ label.material.dispose();
+ }
+ this.createLabels();
+ this.toggleLabels(visible);
+ }
  const labelSprite = this.milkyWaySolarLocator?.userData?.labelSprite;
  if (!labelSprite?.material) return;
 
@@ -8623,6 +8639,8 @@ createHyperrealisticHubble(satData) {
  const satellitesData = [
  { 
  name: 'ISS (International Space Station)', 
+ translationKey: 'ISS',
+ nameKey: 'iss',
  distance: 1.05, // Orbital altitude: 408-410 km above Earth's surface (scaled)
  speed: 15.5, // REAL SPEED: 7.66 km/s (27,576 km/h), 15.5 orbits/day, 92.68 min/orbit
  size: 0.03,
@@ -8635,6 +8653,8 @@ createHyperrealisticHubble(satData) {
  },
  { 
  name: 'Hubble Space Telescope', 
+ translationKey: 'Hubble',
+ nameKey: 'hubble',
  distance: 1.08, // Orbital altitude: ~535 km (varies due to atmospheric drag)
  speed: 15.1, // Orbital velocity: 7.59 km/s (27,300 km/h)
  size: 0.02,
@@ -8646,6 +8666,8 @@ createHyperrealisticHubble(satData) {
  },
  {
  name: 'GPS Satellite (NAVSTAR)',
+ translationKey: 'GPS',
+ nameKey: 'gpsNavstar',
  distance: 4.17, // 20,180 km altitude; orbit radius from Earth center = (20,180 + 6,371) / 6,371 ≈ 4.17
  speed: 2.0,
  size: 0.015,
@@ -8657,9 +8679,11 @@ createHyperrealisticHubble(satData) {
  },
  {
  name: 'Sputnik 1',
+ translationKey: 'Sputnik1',
+ nameKey: 'sputnik1',
  distance: 1.09, // Average orbit ~577 km altitude (215–939 km); distance 1.09 = safely above Earth surface (radius 1.0)
  speed: 14.9, // Orbital period 96.2 minutes, ~15 orbits/day
- size: 0.008, // Educationally scaled: visible when focused, proportional relative to Earth
+ size: 0.0056, // Exaggerated display scale, reduced 30% to keep the body and antennas less dominant
  color: 0xC0C0C0,
  description: t('descSputnik1'),
  funFact: t('funFactSputnik1'),
@@ -8747,6 +8771,8 @@ createHyperrealisticHubble(satData) {
             }
             satellite.userData = {
                 name: satData.name,
+                translationKey: satData.translationKey,
+                nameKey: satData.nameKey,
                 type: 'satellite',
                 radius: satData.size,
                 actualSize: satData.size, // Use actual size for camera distance calculations
@@ -8834,6 +8860,123 @@ createHyperrealisticHubble(satData) {
  rootGroup.remove(c);
  }
  }
+ }
+
+ _useImportedSpacecraftModels() {
+ return this.spacecraftModelMode === 'imported' ||
+ (this.spacecraftModelMode === 'auto' && !IS_MOBILE && !IS_LOW_POWER);
+ }
+
+ setSpacecraftModelMode(mode) {
+ if (!SPACECRAFT_MODEL_MODES.includes(mode)) throw new RangeError(`Unknown spacecraft model mode: ${mode}`);
+ this.spacecraftModelMode = mode;
+ safeSetItem('spacecraftModelMode', mode);
+ if (!this._useImportedSpacecraftModels()) {
+ this._clearSpacecraftModels();
+ } else if (this.focusedObject) {
+ this._loadSpacecraftModel(this.focusedObject);
+ }
+ }
+
+ _disposeSpacecraftModel(model) {
+ const geometries = new Set();
+ const materials = new Set();
+ const textures = new Set();
+ model.traverse(child => {
+ if (child.geometry) geometries.add(child.geometry);
+ for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+ if (!material) continue;
+ materials.add(material);
+ for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+ }
+ });
+ const images = new Set([...textures].map(texture => texture.image));
+ textures.forEach(texture => texture.dispose());
+ images.forEach(image => image?.close?.());
+ materials.forEach(material => material.dispose());
+ geometries.forEach(geometry => geometry.dispose());
+ }
+
+ _clearSpacecraftModels() {
+ this._spacecraftModelGeneration++;
+ for (const craft of this._lodCraft) {
+ craft.userData.modelState?.model?.removeFromParent();
+ delete craft.userData.modelState;
+ for (const child of craft.userData.lod.detail.children) child.visible = true;
+ }
+ for (const entry of this._spacecraftModelAssets.values()) {
+ if (entry.model) this._disposeSpacecraftModel(entry.model);
+ }
+ this._spacecraftModelAssets.clear();
+ }
+
+ async _getSpacecraftModel(url) {
+ const cached = this._spacecraftModelAssets.get(url);
+ if (cached) return cached.promise;
+ const generation = this._spacecraftModelGeneration;
+ const entry = { model: null, promise: null };
+ this._spacecraftModelAssets.set(url, entry);
+ entry.promise = (async () => {
+ let decoder;
+ try {
+ const [{ GLTFLoader }, { DRACOLoader, DRACO_GLTF_CONFIG }] = await Promise.all([
+ import('three/addons/loaders/GLTFLoader.js'),
+ import('three/addons/loaders/DRACOLoader.js')
+ ]);
+ decoder = new DRACOLoader().setDecoderPath(DRACO_GLTF_CONFIG).setWorkerLimit(1);
+ const gltf = await new GLTFLoader().setDRACOLoader(decoder).loadAsync(url);
+ if (generation !== this._spacecraftModelGeneration) {
+ this._disposeSpacecraftModel(gltf.scene);
+ throw new DOMException('Spacecraft model loading was superseded', 'AbortError');
+ }
+ const bounds = new THREE.Box3().setFromObject(gltf.scene);
+ const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+ if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) {
+ this._disposeSpacecraftModel(gltf.scene);
+ throw new Error(`Invalid spacecraft model bounds: ${url}`);
+ }
+ const model = new THREE.Group();
+ gltf.scene.position.sub(sphere.center);
+ model.add(gltf.scene);
+ model.scale.setScalar(1 / sphere.radius);
+ entry.model = model;
+ return model;
+ } catch (error) {
+ if (this._spacecraftModelAssets.get(url) === entry) this._spacecraftModelAssets.delete(url);
+ throw error;
+ } finally {
+ decoder?.dispose();
+ }
+ })();
+ return entry.promise;
+ }
+
+ async _loadSpacecraftModel(craft) {
+ const url = SPACECRAFT_MODELS[craft.userData.nameKey];
+ if (!url || !this._useImportedSpacecraftModels()) return;
+ const previous = craft.userData.modelState;
+ if (previous?.status === 'ready') return;
+ if (previous?.status === 'loading') return previous.promise;
+ const state = { status: 'loading', model: null, promise: null };
+ craft.userData.modelState = state;
+ state.promise = (async () => {
+ try {
+ const template = await this._getSpacecraftModel(url);
+ // A preference change or scene cleanup must win over an in-flight download.
+ if (craft.userData.modelState !== state) return;
+ const model = template.clone(true);
+ model.scale.multiplyScalar(craft.userData.lod.radius);
+ for (const child of craft.userData.lod.detail.children) child.visible = false;
+ craft.userData.lod.detail.add(model);
+ state.model = model;
+ state.status = 'ready';
+ } catch (error) {
+ if (craft.userData.modelState !== state) return;
+ state.status = 'fallback';
+ console.warn(`[Models] ${craft.userData.name} unavailable; retaining procedural model:`, error);
+ }
+ })();
+ return state.promise;
  }
 
  _addSpacecraftLOD(craft) {
@@ -8932,6 +9075,8 @@ createHyperrealisticHubble(satData) {
  const spacecraftData = [
  {
  name: 'Voyager 1',
+ translationKey: 'Voyager1',
+ nameKey: 'voyager1',
  distance: 8307, // placeholder; overwritten by trajectory at init
  angle: Math.PI * 0.7,
  speed: 0, // not used — trajectory-based movement
@@ -8946,6 +9091,8 @@ createHyperrealisticHubble(satData) {
  },
  {
  name: 'Voyager 2',
+ translationKey: 'Voyager2',
+ nameKey: 'voyager2',
  distance: 6923, // placeholder; overwritten by trajectory at init
  angle: Math.PI * 1.2,
  speed: 0,
@@ -8960,6 +9107,8 @@ createHyperrealisticHubble(satData) {
  },
  {
  name: 'New Horizons',
+ translationKey: 'NewHorizons',
+ nameKey: 'newHorizons',
  distance: 3025, // placeholder; overwritten by trajectory at init
  angle: Math.PI * 0.3,
  speed: 0,
@@ -8974,6 +9123,8 @@ createHyperrealisticHubble(satData) {
  },
  {
  name: 'James Webb Space Telescope',
+ translationKey: 'JWST',
+ nameKey: 'jwst',
  distance: 55, // At Sun-Earth L2 Lagrange point, ~1.01 AU from Sun (1.5 million km beyond Earth at 51 units)
  angle: Math.PI * 0.15, // Positioned near Earth's L2 point
  speed: 0.0003, // Halo orbit around L2, period synced with Earth (1 year)
@@ -8988,10 +9139,12 @@ createHyperrealisticHubble(satData) {
  },
  {
  name: 'Juno (Jupiter)',
+ translationKey: 'Juno',
+ nameKey: 'juno',
  orbitPlanet: 'jupiter',
  distance: 11.5, // Highly elliptical polar orbit: 4,200 km to 8.1 million km from Jupiter's cloud tops
  angle: 0,
- speed: 3.0, // Orbital period: 53.5 days
+ speed: 3.0, // Illustrative 2016-2019 primary-mission orbit, not current mission tracking.
  orbitalPeriodDays: 53.5,
  size: 0.05,
  color: 0xFFD700,
@@ -9000,10 +9153,12 @@ createHyperrealisticHubble(satData) {
  funFact: t('funFactJuno'),
  realSize: '3,625 kg, 20m solar panel span',
  launched: 'August 5, 2011',
- status: 'Active in Jupiter Orbit (63+ orbits)'
+ status: 'Illustrative primary-mission orbit (2016-2019)'
  },
  {
  name: 'Cassini-Huygens Legacy (Saturn)',
+ translationKey: 'Cassini',
+ nameKey: 'cassini',
  orbitPlanet: 'saturn',
  distance: 9.6, // Orbited Saturn 294 times before Grand Finale
  angle: 0,
@@ -9019,6 +9174,8 @@ createHyperrealisticHubble(satData) {
  },
  {
  name: 'Pioneer 10',
+ translationKey: 'Pioneer10',
+ nameKey: 'pioneer10',
  distance: 7127, // placeholder; overwritten by trajectory at init
  angle: Math.PI * 0.5,
  speed: 0,
@@ -9033,6 +9190,8 @@ createHyperrealisticHubble(satData) {
  },
  {
  name: 'Pioneer 11',
+ translationKey: 'Pioneer11',
+ nameKey: 'pioneer11',
  distance: 5436, // placeholder; overwritten by trajectory at init
  angle: Math.PI * 1.4,
  speed: 0,
@@ -9225,6 +9384,8 @@ createHyperrealisticHubble(satData) {
  
  spacecraftGroup.userData = {
  name: craft.name,
+ translationKey: craft.translationKey,
+ nameKey: craft.nameKey,
  type: craft.type,
  description: craft.description,
  funFact: craft.funFact,
@@ -9277,7 +9438,7 @@ createHyperrealisticHubble(satData) {
  if (this.scientificMode || realRate === 0) return realRate;
  const referenceRate = kind === 'moon' ? 2 * Math.PI / (27.321661 * 86400)
  : kind === 'rotation' ? 2 * Math.PI / (23.93 * 3600)
- : 0.98560028 * Math.PI / (180 * 86400);
+ : PLANET_ELEMENTS_J2000.earth.n * Math.PI / (180 * 86400);
  const period = kind === 'moon' ? 20 : kind === 'rotation' ? 30 : 120;
  // Compress period differences while retaining their ordering and direction.
  return Math.sign(realRate) * 2 * Math.PI / (period * Math.pow(referenceRate / Math.abs(realRate), 0.15));
@@ -9362,9 +9523,9 @@ createHyperrealisticHubble(satData) {
  if (planet.userData.realRotationPeriod && rotationSpeed !== 0) {
  let rotationAngle;
  if (!this.scientificMode) {
- const direction = planet.userData.id === 'earth' ? -1 : 1;
- const rate = this._motionRate(direction * 2 * Math.PI / (planet.userData.realRotationPeriod * 3600), 'rotation');
- rotationAngle = planet.rotation.y + rate * rotationSpeed * deltaTime * (planet.userData.retrograde ? -1 : 1);
+ // Orbits advance around -Y; tilts above 90 degrees already encode retrograde spin.
+ const rate = this._motionRate(-2 * Math.PI / (planet.userData.realRotationPeriod * 3600), 'rotation');
+ rotationAngle = planet.rotation.y + rate * rotationSpeed * deltaTime;
  } else if (planet.userData.id === 'earth') {
  // Compute Earth's rotation so the correct subsolar longitude faces the Sun.
  // Formula: rotation.y = orbital_angle + PI + SunRA - GMST
@@ -9376,13 +9537,9 @@ createHyperrealisticHubble(satData) {
  rotationAngle = orbAngle + Math.PI + sunRA - gmst;
  } else {
  const rotationsComplete = elapsedHours / planet.userData.realRotationPeriod;
- rotationAngle = (rotationsComplete * Math.PI * 2) + planet.userData.rotationPhase;
+ rotationAngle = -(rotationsComplete * Math.PI * 2) + planet.userData.rotationPhase;
  }
 
- // Apply rotation — explicit retrograde handling for planets with tilt > 90°
- if (this.scientificMode && planet.userData.retrograde) {
- rotationAngle = -rotationAngle;
- }
  planet.rotation.y = rotationAngle;
  planet.rotation.z = (planet.userData.axialTilt || 0) * Math.PI / 180;
  }
@@ -9958,6 +10115,7 @@ createHyperrealisticHubble(satData) {
  cleanup(scene) {
  this._resourceGeneration++;
  this._focusTransitionToken++;
+ this._clearSpacecraftModels();
  const roots = new Set([
  ...this.objects, ...this.orbits, ...this.cometOrbits, ...this.galaxies,
  ...this.exoplanetOrbits.map(orbit => orbit.mesh),
@@ -10685,7 +10843,7 @@ createHyperrealisticHubble(satData) {
  const userData = object.userData;
  
  // Translate object name
- const nameKey = userData.name?.replace(/\s+/g, '');
+ const nameKey = userData.nameKey || userData.name?.replace(/\s+/g, '');
  let translatedName = userData.name || 'Unknown';
  if (nameKey && window.t && window.t(nameKey) !== nameKey) {
  translatedName = t(nameKey);
@@ -10729,7 +10887,7 @@ createHyperrealisticHubble(satData) {
  let description = userData.description || t('noDescription');
  // Build PascalCase key segment: lowercase ids like 'mercury' become 'Mercury',
  // multi-word names like 'Comet Encke' become 'CometEncke'.
- const keyName = (userData.name || '').replace(/(?:^|\s)(\S)/g, (_, c) => c.toUpperCase()).replace(/\s+/g, '');
+ const keyName = userData.translationKey || (userData.name || '').replace(/(?:^|\s)(\S)/g, (_, c) => c.toUpperCase()).replace(/\s+/g, '');
  const descKey = 'desc' + keyName;
  if (window.t && window.t(descKey) !== descKey) {
  description = t(descKey);
@@ -10789,6 +10947,7 @@ createHyperrealisticHubble(satData) {
  }
 
  const previousFocusedObject = this.focusedObject;
+ this._loadSpacecraftModel(object);
  
  if (DEBUG.enabled) {
  console.log(` [Focus] Focusing on: ${object.userData.name}, type: ${object.userData.type}, isComet: ${object.userData.isComet}`);
@@ -11537,7 +11696,9 @@ let actualRadius;
  const createLabel = (object, text) => {
  if (!object || !object.userData) return;
  
- const labelText = text || object.userData.name || '';
+ const key = object.userData.nameKey || object.userData.id || object.userData.name;
+ const translated = key ? t(key) : '';
+ const labelText = translated && translated !== key ? translated : text || object.userData.name || '';
  
  // Render text onto a canvas → CanvasTexture → SpriteMaterial
  // Sprites are rendered by the main WebGL renderer, so they appear in VR headsets

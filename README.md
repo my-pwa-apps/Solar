@@ -5,12 +5,11 @@ An immersive, educational Progressive Web App for exploring our Solar System in 
 ![Space Voyage](https://img.shields.io/badge/PWA-Ready-success)
 ![Three.js](https://img.shields.io/badge/Three.js-v0.186.1-blue)
 ![WebXR](https://img.shields.io/badge/WebXR-Supported-purple)
-![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Features
 
 ### Comprehensive Solar System
-- All 8 planets with scientifically accurate textures
+- All 8 planets with self-hosted photographic, processed or illustrative textures; see [asset credits](ATTRIBUTION.md) for provenance limits
 - Major moons (Moon, Io, Europa, Ganymede, Titan, and more)
 - Asteroid Belt and Kuiper Belt
 - Comets with dynamic tails
@@ -21,7 +20,7 @@ An immersive, educational Progressive Web App for exploring our Solar System in 
 - International Space Station (ISS)
 - Hubble Space Telescope
 - Voyager 1 & 2
-- Parker Solar Probe
+- James Webb Space Telescope
 - Juno (Jupiter)
 - Cassini (Saturn)
 - Pioneer 10 & 11
@@ -45,6 +44,9 @@ An immersive, educational Progressive Web App for exploring our Solar System in 
 - Real astronomical data
 - Educational scale mode with a compact solar corona that keeps Mercury clear of the glow
 - Object info reports known mean orbital distances in AU, independent of the visualization scale
+- Planet spin uses the same scene convention as orbital motion; axial tilts encode Venus/Uranus retrograde rotation once.
+- Scientific dates outside the JPL Table 1 interval (1800-2050) show an extrapolation warning.
+- Juno intentionally illustrates its 53.5-day primary-mission orbit (2016-2019), not current mission tracking.
 - Major moons, Haumea's triaxial shape and ring, and Quaoar's two rings are represented
 - On shadow-capable devices, eclipse shadows are rendered for the focused planet–moon system rather than the whole overview; shadows are disabled on mobile and low-power devices.
 
@@ -54,10 +56,35 @@ An immersive, educational Progressive Web App for exploring our Solar System in 
 - ✅ **Native app experience** with standalone mode
 - ✅ **Smart install prompt** with beautiful UI
 - ✅ **Offline indicator** shows connection status
+- ✅ **Settings offline status** checks the actual app/media cache, distinguishes partial downloads and offers retry
 - ✅ **Update notifications** when new versions available
 - ✅ **Fast loading** with cache-first strategy
 - ✅ **App shortcuts** to Earth, Mars, and VR mode
-- ✅ **Security headers** and best practices
+- ✅ **Same-origin CSP**; GitHub Pages does not provide configurable HTTP security headers through HTML meta tags
+
+### Asset and device budgets
+
+- Higher-quality devices select the existing Earth 2K map and upgraded Mars 2K map.
+- NASA's updated Moon color map is available at 1K/2K. Io and Ganymede now have real 1K mobile and 2K higher-quality tiers instead of unconditional 4K images.
+- Settings offers a saved **Automatic / Imported models / Procedural** choice for ISS, Hubble and both Voyagers. Automatic uses imported models only on non-mobile, non-low-power devices; Imported models explicitly overrides that device policy. Pioneer and other spacecraft remain procedural.
+- Imported models are decoded only on selection, normalized inside the existing pickable root/LOD, and fall back to procedural shapes if loading fails. Both Voyagers share one download, geometry, materials and textures. Choosing Procedural releases imported resources; switching during a download cannot replace that choice.
+- NASA ISS A adds about 40 KB with no textures (6,642 triangles, 6 draw calls). Voyager uses a self-contained 179,128-byte derivative with two 512px WebP images, about 2.7 MiB estimated RGBA8 full-mipmap texture storage (20,390 triangles, 4 draw calls). These are asset budgets, not verified phone/Quest frame rates. Optional model files are precached for offline use, independently of selection.
+- Sputnik remains deliberately exaggerated for visibility, with its body and antennas reduced uniformly by 30%; its orbit and published physical dimensions are unchanged.
+- Controller profiles/models are self-hosted (Quest 2, Quest 3/Touch Plus and a generic trigger fallback); no CDN allowance is needed.
+- The models' shared local Draco decoder requires CSP `wasm-unsafe-eval` and a `blob:` worker; embedded image decoding also needs `blob:` in `connect-src`. This does not enable arbitrary JavaScript `unsafe-eval` or external connections.
+- Bloom/composer allocation is disabled on mobile and low-power devices; the Earth no-glare and Quest depth-buffer policies are unchanged.
+- Settings links to [credits, source terms, modifications and unresolved legacy provenance](ATTRIBUTION.md). Third-party notices are not an application license; a root application license/copyright declaration still needs maintainer confirmation.
+
+### Isolated browser tests
+
+```powershell
+$env:PLAYWRIGHT_PORT = '4187'
+npm test
+```
+
+Tests start their own server by default rather than silently reusing another
+application on the default port. Set `PLAYWRIGHT_REUSE_SERVER=1` only when an
+already-running server is known to serve this repository.
 
 ## Quick Start
 
@@ -185,6 +212,7 @@ an interrupted update.
   - `N` - Return to the current date
 
 ### VR Mode
+- The headset controls the field of view. Fixed foveation is disabled to avoid a sharp central rectangle surrounded by lower-detail graphics on Quest; this can increase GPU load.
 - **Left Stick:** Move forward/back/strafe
 - **Right Stick:** Turn left/right, move up/down
 - **Trigger:** Sprint mode
@@ -322,7 +350,10 @@ Contributions are welcome! Feel free to:
 
 ## License
 
-This project is licensed under the MIT License.
+The application has historically been described here as MIT-licensed, but a root
+license file and application copyright notice are missing. Those need maintainer
+confirmation; this polish does not invent a copyright holder or change licensing
+intent. Third-party asset terms are listed separately in [ATTRIBUTION.md](ATTRIBUTION.md).
 
 ## Acknowledgments
 
