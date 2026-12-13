@@ -1,7 +1,7 @@
 // Space Voyage - Service Worker
-// Version 2.10.344
+// Version 2.10.345
 
-const CACHE_VERSION = '2.10.344';
+const CACHE_VERSION = '2.10.345';
 const CACHE_NAME = `space-voyage-v${CACHE_VERSION}`;
 const RUNTIME_CACHE = `space-voyage-runtime-v${CACHE_VERSION}`;
 const IMAGE_CACHE = `space-voyage-images-v${CACHE_VERSION}`;
@@ -366,8 +366,7 @@ self.addEventListener('fetch', (event) => {
         }
         
         // If offline and no cache, return offline page
-        const cache = await caches.open(CACHE_NAME);
-        const cachedResponse = await cache.match('./index.html');
+        const cachedResponse = await findCachedResponse(CACHE_NAME, './index.html');
         if (cachedResponse) {
           return cachedResponse;
         }

@@ -2193,3 +2193,16 @@ test('registers PWA assets and service worker', async ({ page, browserName }) =>
   }
   expect(diagnostics).toEqual([]);
 });
+
+test('visibility changes discard stale FPS samples and pending resolution changes', async ({ page }) => {
+  await openApp(page);
+  const state = await page.evaluate(() => {
+    const scene = window.app.sceneManager;
+    scene._adaptiveFpsFrameCount = 12;
+    scene._adaptiveFpsSampleStart = performance.now() - 30000;
+    scene._pendingDprChange = 0.9;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return [scene._adaptiveFpsFrameCount, scene._adaptiveFpsSampleStart, scene._pendingDprChange];
+  });
+  expect(state).toEqual([0, null, null]);
+});

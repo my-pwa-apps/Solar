@@ -99,6 +99,20 @@ async function main() {
   const problems = [];
   const changed = [];
 
+  // npm tracks the app version in two places, independently of dependency versions.
+  const lockPath = path.join(repoRoot, 'package-lock.json');
+  const lock = JSON.parse(await fs.readFile(lockPath, 'utf8'));
+  if (lock.version !== version || lock.packages[''].version !== version) {
+    if (mode === 'check') {
+      problems.push('package-lock.json: root versions are out of sync with package.json');
+    } else {
+      lock.version = version;
+      lock.packages[''].version = version;
+      await fs.writeFile(lockPath, JSON.stringify(lock, null, 2) + '\n', 'utf8');
+      changed.push('package-lock.json');
+    }
+  }
+
   // Group edits per file so each file is read and written once.
   const byFile = new Map();
   for (const target of targets) {

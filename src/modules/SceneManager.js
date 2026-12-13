@@ -142,9 +142,13 @@ export class SceneManager {
 
  // Adaptive pixel ratio runtime state
  this._adaptivePixelRatio = Math.min(window.devicePixelRatio, CONFIG.RENDERER.maxPixelRatio);
+ // Start timing on the first rendered frame, excluding loading and pauses.
+ this._resetAdaptiveSample = () => {
  this._adaptiveFpsFrameCount = 0;
- this._adaptiveFpsSampleStart = performance.now();
- this._pendingDprChange = null; // DPR resize is applied at frame START, not frame END, to avoid blank-frame flash
+ this._adaptiveFpsSampleStart = null;
+ this._pendingDprChange = null;
+ };
+ this._resetAdaptiveSample();
 
  // Panel drag state — right grip moves the open menu panel
  this.vrPanelDrag = { active: false, controllerIndex: -1 };
@@ -295,6 +299,7 @@ export class SceneManager {
  this.resizeTimeout = setTimeout(() => this.onResize(), 150);
  };
  window.addEventListener('resize', this._onWindowResize, { passive: true });
+ document.addEventListener('visibilitychange', this._resetAdaptiveSample);
  }
 
  setupLighting() {
@@ -587,6 +592,7 @@ export class SceneManager {
 
  // Handle XR session start
  this.renderer.xr.addEventListener('sessionstart', () => {
+ this._resetAdaptiveSample();
  try {
  const session = this.renderer.xr.getSession();
  if (DEBUG.VR) console.log(`[XR] Session started: ${session.mode}`);
@@ -662,6 +668,7 @@ export class SceneManager {
 
  // Handle XR session end
  this.renderer.xr.addEventListener('sessionend', () => {
+ this._resetAdaptiveSample();
  if (DEBUG.enabled || DEBUG.VR) console.log('[XR] Session ended');
  this._xrSessionMode = null;
  window.app?.solarSystemModule?.setVRSpacecraftModelsActive(false);
@@ -3593,9 +3600,10 @@ this.camera.near = 10.0;
  // Adaptive DPR (desktop): lower DPR when FPS drops, raise when stable.
  // Schedule the resize for the START of the next frame (not applied here)
  // to prevent a blank-frame flash from canvas.width reassignment mid-session.
- if (CONFIG.PERFORMANCE.adaptivePixelRatio && !this.renderer.xr.isPresenting) {
- this._adaptiveFpsFrameCount++;
+ if (CONFIG.PERFORMANCE.adaptivePixelRatio && !this.renderer.xr.isPresenting && !document.hidden) {
  const now = performance.now();
+ if (this._adaptiveFpsSampleStart === null) this._adaptiveFpsSampleStart = now;
+ else this._adaptiveFpsFrameCount++;
  const sampleElapsed = now - this._adaptiveFpsSampleStart;
 
  if (sampleElapsed >= CONFIG.PERFORMANCE.adaptivePixelRatioSampleMs) {
@@ -3667,6 +3675,7 @@ this.camera.near = 10.0;
  dispose() {
  this._disposed = true;
  window.removeEventListener('resize', this._onWindowResize);
+ document.removeEventListener('visibilitychange', this._resetAdaptiveSample);
  for (const pass of this.composer?.passes || []) pass.dispose?.();
  this.composer?.dispose();
  

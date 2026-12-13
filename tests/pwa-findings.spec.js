@@ -20,7 +20,7 @@ test.beforeEach(async ({}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'PWA unit and static checks run once.');
 });
 
-function createServiceWorker({ cacheContents = {}, fetchResponse, putError, addErrors = new Set() } = {}) {
+function createServiceWorker({ cacheContents = {}, fetchResponse, offline, openError, matchError, putError, addErrors = new Set() } = {}) {
   const cacheData = new Map(
     Object.entries(cacheContents).map(([name, entries]) => [name, new Map(Object.entries(entries))])
   );
@@ -34,10 +34,12 @@ function createServiceWorker({ cacheContents = {}, fetchResponse, putError, addE
       return [...cacheData.keys()];
     },
     async open(name) {
+      if (openError) throw openError;
       if (!cacheData.has(name)) cacheData.set(name, new Map());
       const entries = cacheData.get(name);
       return {
         async match(key) {
+          if (matchError) throw matchError;
           const cacheKey = typeof key === 'string' ? key : key.url;
           return entries.get(cacheKey)?.clone() || null;
         },
@@ -80,6 +82,7 @@ function createServiceWorker({ cacheContents = {}, fetchResponse, putError, addE
   };
   const fetch = async (request) => {
     fetchCalls.push(request.url);
+    if (offline) throw new TypeError('Offline');
     return fetchResponse?.clone() || new Response('network response', { status: 200 });
   };
   vm.runInNewContext(swSource, {
@@ -116,6 +119,22 @@ async function dispatchFetch(worker, request) {
   await Promise.all(waits);
   return response;
 }
+
+test('offline navigation survives cache failures and prefers an installed shell', async () => {
+  const request = { method: 'GET', mode: 'navigate', url: 'https://example.test/Solar/missing' };
+  for (const failure of [{}, { openError: new Error('blocked') }, { matchError: new Error('read failed') }]) {
+    const worker = createServiceWorker({ offline: true, ...failure });
+    const response = await dispatchFetch(worker, request);
+    assert.match(await response.text(), /Space Voyage - Offline/);
+    const script = await dispatchFetch(worker, { ...request, mode: 'cors', destination: 'script' });
+    assert.equal(script.type, 'error');
+  }
+  const worker = createServiceWorker({
+    offline: true,
+    cacheContents: { [`space-voyage-v${cacheVersion}`]: { './index.html': new Response('installed shell') } }
+  });
+  assert.equal(await (await dispatchFetch(worker, request)).text(), 'installed shell');
+});
 
 test('offline readiness reports optional failures and retry repairs the real cache', async () => {
   const addErrors = new Set(['./textures/planets/mars_2k.webp']);
