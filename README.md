@@ -275,6 +275,8 @@ Solar/
 │   │   ├── SceneManager.js     # Three.js scene, camera, renderer, all WebXR
 │   │   ├── SolarSystemModule.js # Scene state, lifecycle and public API
 │   │   ├── PlanetTextures.js   # Texture loading, procedural fallbacks and height maps
+│   │   ├── PlanetAtmosphere.js # Sunlit limb shading for five planets
+│   │   ├── Timeline.js         # Scientific mode UTC date controls
 │   │   ├── PlanetFactory.js    # Planets, dwarf planets, moons and materials
 │   │   ├── SolarSimulation.js  # Time controls, orbital positions and frame updates
 │   │   ├── solarSystemData.js  # Physical constants and orbital element tables
@@ -307,7 +309,13 @@ a result and dispose of textures from an earlier scene.
 
 ## Features in Detail
 
+Earth, Venus, Mars, Uranus and Neptune have a sunlit atmospheric rim.
+The surface shader approximates scattering based on the viewing angle and
+the direction of the Sun. The colors and strengths are illustrative.
+
 ### Time Control
+- In Scientific mode, expand the speed panel to explore the current UTC year. Drag the timeline to preview a date, release to update the orbits, or use the arrow keys to step one day at a time.
+- The year buttons preserve UTC time and clamp February 29 to February 28 in common years. Now returns to the current instant and clears reverse playback. The speed setting stays unchanged.
 - Continuous speed control from paused to one simulated year per minute
 - Pause/play functionality
 - The scientific speed panel shows the simulated UTC date, including when paused or collapsed.

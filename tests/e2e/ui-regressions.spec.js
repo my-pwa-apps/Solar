@@ -546,3 +546,51 @@ test('planet creation, texture fallbacks and time changes stay with their own so
   });
   expect(result).toEqual({ moved: true, receiver: true, disposed: true, isolated: true, intact: true });
 });
+
+test('planet haze follows the Sun and leaves the night side dark', async ({ page }) => {
+  await setupPage(page);
+  const result = await page.evaluate(async () => {
+    const THREE = await import('three');
+    const { applyAtmosphere } = await import('/src/modules/PlanetAtmosphere.js');
+    const renderer = new THREE.WebGLRenderer();
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+    const target = new THREE.WebGLRenderTarget(96, 96);
+    renderer.setRenderTarget(target);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), new THREE.MeshPhysicalMaterial());
+    scene.add(globe);
+    // Without lights only the scattering term contributes to the image.
+    const sample = x => {
+      globe.position.x = x;
+      camera.position.set(x, 0, 3);
+      renderer.render(scene, camera);
+      const pixels = new Uint8Array(96 * 96 * 4);
+      renderer.readRenderTargetPixels(target, 0, 0, 96, 96, pixels);
+      const peak = [0, 0];
+      for (let i = 0; i < pixels.length; i += 4) {
+        const half = (i / 4) % 96 < 48 ? 0 : 1;
+        peak[half] = Math.max(peak[half], pixels[i + 2]);
+      }
+      return peak;
+    };
+    applyAtmosphere(globe.material, 'earth');
+    const right = sample(10);
+    const left = sample(-10);
+    const calls = renderer.info.render.calls;
+    globe.material.dispose();
+    globe.material = new THREE.MeshStandardMaterial();
+    applyAtmosphere(globe.material, 'mercury');
+    const bare = sample(10);
+    globe.geometry.dispose();
+    globe.material.dispose();
+    target.dispose();
+    renderer.dispose();
+    return { right, left, bare, calls };
+  });
+  expect(result.calls).toBe(1);
+  expect(result.bare).toEqual([0, 0]);
+  expect(result.right[0]).toBeGreaterThan(30);
+  expect(result.right[1]).toBeLessThan(3);
+  expect(result.left[1]).toBeGreaterThan(30);
+  expect(result.left[0]).toBeLessThan(3);
+});

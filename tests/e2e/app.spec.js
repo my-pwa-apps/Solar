@@ -2228,3 +2228,50 @@ test('visibility changes discard stale FPS samples and pending resolution change
   });
   expect(state).toEqual([0, null, null]);
 });
+
+test('UTC timeline previews a leap day and commits without changing speed', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('space_voyage_visited', 'true'));
+  const issues = collectDiagnostics(page);
+  await openApp(page);
+  await expect(page.locator('#timeline')).toBeHidden();
+  await page.evaluate(() => {
+    const app = window.app;
+    app.sceneManager.renderer.setAnimationLoop(null);
+    const earth = app.solarSystemModule.planets.earth;
+    app.uiManager.updateInfoPanel(app.solarSystemModule.getObjectInfo(earth), earth);
+    app.applyScaleMode('scientific', { persist: false });
+    app.solarSystemModule.seekToDate(new Date('2024-01-01T12:00:00Z'));
+    app.updateSimulationDate(true);
+    if (document.getElementById('speed-control').classList.contains('collapsed')) {
+      document.getElementById('speed-toggle').click();
+    }
+  });
+  const slider = page.locator('#timeline-day');
+  const date = page.locator('#simulation-date');
+  await expect(slider).toBeVisible();
+  await expect(slider).toHaveAttribute('max', '365');
+  const initial = await page.evaluate(() => window.app.solarSystemModule.simulatedJD);
+  await slider.evaluate(el => {
+    el.value = '59';
+    el.dispatchEvent(new Event('input'));
+  });
+  await expect(date).toHaveAttribute('datetime', '2024-02-29');
+  expect(await page.evaluate(() => window.app.solarSystemModule.simulatedJD)).toBe(initial);
+  await slider.dispatchEvent('change');
+  expect(await page.evaluate(() => window.app.solarSystemModule.simulatedJD)).toBe(initial + 59);
+  await page.locator('#timeline [data-years="1"]').click();
+  await expect(date).toHaveAttribute('datetime', '2025-02-28');
+  await expect(slider).toHaveAttribute('max', '364');
+  await slider.press('ArrowRight');
+  await expect(date).toHaveAttribute('datetime', '2025-03-01');
+  await page.evaluate(() => window.setLanguage('nl'));
+  await expect(page.locator('#timeline [data-now]')).toHaveText('Nu');
+  await expect(page.locator('#timeline')).toBeInViewport({ ratio: 1 });
+  await page.locator('#timeline [data-now]').click();
+  await expect(date).toHaveAttribute('datetime', new Date().toISOString().slice(0, 10));
+  expect(await page.evaluate(() => window.app.timeSpeed)).toBe(1);
+  await page.locator('#speed-toggle').click();
+  await expect(slider).toBeHidden();
+  await expect(date).toBeVisible();
+  expect(issues).toEqual([]);
+});

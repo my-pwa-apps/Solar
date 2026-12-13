@@ -76,7 +76,7 @@ export class UIManager {
  }
  }
 
- updateInfoPanel(info, object = null) {
+ updateInfoPanel(info, object = null, { preserveSpeedPanel = false } = {}) {
  this.infoObject = object;
  const updates = {
  objectName: info.name,
@@ -109,7 +109,7 @@ export class UIManager {
  if (window.innerWidth <= 768 || panelManager.manuallyDraggedPanels.has(this.elements.infoPanel.id)) {
  panelManager.resetPanelPosition(this.elements.infoPanel);
  }
- if (window.innerWidth <= 768) {
+ if (!preserveSpeedPanel && window.innerWidth <= 768) {
  const speed = document.getElementById('speed-control');
  if (speed && !speed.classList.contains('collapsed')) document.getElementById('speed-toggle')?.click();
  }

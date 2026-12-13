@@ -38,6 +38,12 @@ export class PanelManager {
             }
             if (speedControlElement) {
                 this.makeDraggable(speedControlElement);
+                // The scientific timeline can expand a previously dragged panel.
+                new ResizeObserver(() => {
+                    if (this.manuallyDraggedPanels.has(speedControlElement.id)) {
+                        this.resetPanelPosition(speedControlElement);
+                    }
+                }).observe(speedControlElement);
             }
 
             // Ensure close buttons work on touch devices
@@ -222,6 +228,8 @@ export class PanelManager {
         if (rect.width === 0 && rect.height === 0) {
             return { x: 0, y: 0 };
         }
+        // Preserve the CSS right anchor when the timeline expands or collapses.
+        if (panelElement.id === 'speed-control') return { x: rect.left, y: rect.top };
         let x = rect.left;
         let y = rect.top;
         

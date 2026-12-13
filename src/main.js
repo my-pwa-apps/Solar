@@ -3,7 +3,7 @@
 // Main Application Entry Point
 // ===========================
 import * as THREE from 'three';
-import './i18n.js?v=2.12.0';
+import './i18n.js?v=3.0.0';
 
 // Import all modules
 import { DEBUG, CONFIG, IS_MOBILE, APP_VERSION } from './modules/utils.js';
@@ -13,6 +13,7 @@ import { UIManager } from './modules/UIManager.js';
 import { SolarSystemModule } from './modules/SolarSystemModule.js';
 import { audioManager } from './modules/AudioManager.js';
 import { safeGetItem, safeSetItem, safeRemoveItem } from './modules/storage.js';
+import { setupTimeline } from './modules/Timeline.js';
 import { setupOnboarding } from './modules/AppFeatures.js';
 import { showFatalError } from './modules/FatalError.js';
 import { focusTrap } from './modules/FocusTrap.js';
@@ -332,7 +333,7 @@ class App {
  const infoObject = this.uiManager?.infoObject;
  if (infoObject && !this.uiManager.elements.infoPanel?.classList.contains('hidden')) {
  const info = this.solarSystemModule.getObjectInfo(infoObject);
- this.uiManager.updateInfoPanel(info, infoObject);
+ this.uiManager.updateInfoPanel(info, infoObject, { preserveSpeedPanel: true });
  if (this.sceneManager?.vrLastObjectInfo) {
  this.sceneManager.vrLastObjectInfo = info;
  this.sceneManager.requestVRMenuRefresh();
@@ -404,6 +405,7 @@ class App {
  if (!this._dateRangeErrorLogged) console.error('Simulated date is outside the supported display range.');
  this._dateRangeErrorLogged = true;
  this._displayedSimulationDay = null;
+ this.syncTimeline?.(date, this.solarSystemModule.scientificMode);
  output.textContent = t('dateUnavailable');
  output.removeAttribute('datetime');
  return;
@@ -417,6 +419,8 @@ class App {
  year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
  });
  }
+ this.syncTimeline?.(date, this.solarSystemModule.scientificMode, this._dateFormatter);
+ if (this.syncTimeline && this.solarSystemModule.scientificMode) return;
  output.textContent = this._dateFormatter.format(date);
  output.setAttribute('datetime', date.toISOString().split('T')[0]);
  }
@@ -736,7 +740,25 @@ class App {
  this.setupFPSCounter();
  }
  
+ jumpToNow() {
+ if (!this.solarSystemModule) return;
+ this.isTimeReversed = false;
+ this.solarSystemModule.seekToDate(new Date());
+ this.updateSimulationDate(true);
+ audioManager.playSpeedTick();
+ }
+
  setupControls() {
+ this.syncTimeline = setupTimeline({
+     currentDate: () => jdToDate(this.solarSystemModule.simulatedJD),
+     seek: date => {
+         if (!this.solarSystemModule.scientificMode) return;
+         this.solarSystemModule.seekToDate(date);
+         this.updateSimulationDate(true);
+     },
+     now: () => this.jumpToNow()
+ });
+ this.updateSimulationDate(true);
  // Time speed control is handled by UIManager
  // App.timeSpeed is updated by UIManager's updateSpeed function via window.app
  
@@ -1250,7 +1272,7 @@ class App {
  if (e.ctrlKey || e.metaKey || e.altKey) return true;
  const el = e.target;
  if (!el) return false;
- if (el.isContentEditable) return true;
+ if (el.isContentEditable || el.closest?.('#timeline')) return true;
  // SELECT is included deliberately: native type-ahead search inside the
  // navigation dropdown would otherwise also toggle scale/orbits/labels.
  return EDITABLE_TAGS.has(el.tagName);
@@ -1300,13 +1322,7 @@ class App {
  document.getElementById(UI_ELEMENTS.HELP_BUTTON)?.click();
  break;
  case 'n':
- // N = jump to Now (today's real date)
- if (this.solarSystemModule) {
- this.isTimeReversed = false;
- this.solarSystemModule.seekToDate(new Date());
- this.updateSimulationDate(true);
- audioManager.playSpeedTick();
- }
+ this.jumpToNow();
  break;
  case 'r':
  document.getElementById(UI_ELEMENTS.RESET_VIEW)?.click();

@@ -1,3 +1,4 @@
+import { applyAtmosphere } from './PlanetAtmosphere.js';
 import * as THREE from 'three';
 import { CONFIG, DEBUG, MaterialFactory } from './utils.js';
 import { SEMI_MAJOR_AXIS_AU } from './solarSystemData.js';
@@ -804,6 +805,7 @@ export class PlanetFactory {
         // Create hyperrealistic material based on planet type
         const material = this.createPlanetMaterial(config);
 
+        applyAtmosphere(material, (config.id || config.name).toLowerCase());
         const planet = new THREE.Mesh(geometry, material);
         planet.position.set(config.distance, 0, 0);
         planet.castShadow = false;

@@ -2137,3 +2137,80 @@ body.xr-active .gesture-hint {
 }
 
 
+/* Scientific mode keeps the UTC date visible when the controls fold away. */
+#speed-control:has(#timeline:not([hidden])):not(.collapsed) {
+    width: min(292px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 144px);
+    overflow-y: auto;
+    background: linear-gradient(155deg, rgba(20, 38, 64, .96), rgba(7, 16, 32, .95));
+    border-color: rgba(144, 209, 255, .33);
+}
+#speed-control:has(#timeline:not([hidden])):not(.collapsed) .simulation-date {
+    color: #b6ccdf;
+    font-size: 12px;
+    padding: 10px 12px 0;
+}
+#speed-control:not(.collapsed) #simulation-date {
+    display: block;
+    font-size: 21px;
+    font-weight: 600;
+    color: #f3fbff;
+    font-variant-numeric: tabular-nums;
+}
+#speed-control.collapsed #timeline,
+#timeline[hidden] { display: none; }
+#timeline {
+    padding: 10px 16px 13px;
+    border-bottom: 1px solid rgba(166, 207, 240, .2);
+}
+.timeline-actions, #timeline-months {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+}
+.timeline-actions button {
+    background: #ffffff0d;
+    border: 1px solid #ffffff24;
+    border-radius: 9px;
+    padding: 6px 8px;
+    color: #e0f0ff;
+    min-height: 36px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.timeline-actions [data-now] {
+    background: #7adefa;
+    color: #082033;
+    font-weight: 650;
+    flex: 1;
+}
+.timeline-actions button:hover { border-color: #9cecff; }
+#timeline button:focus-visible, #speed-control input[type="range"]:focus-visible {
+    outline: 2px solid #bcf6ff;
+    outline-offset: -2px;
+    border-radius: 8px;
+}
+#speed-control #timeline-day {
+    --rail: linear-gradient(90deg, #70dffa var(--elapsed), #40526a var(--elapsed));
+    height: 38px;
+    display: block;
+}
+#speed-control #timeline-day::-webkit-slider-runnable-track { background: var(--rail); }
+#speed-control #timeline-day::-moz-range-track { background: var(--rail); height: 6px; }
+#speed-control #timeline-day::-webkit-slider-thumb { background: #dcfaff; }
+#speed-control #timeline-day::-moz-range-thumb { background: #dcfaff; }
+#timeline-months {
+    font-size: 11px;
+    color: #c4d7e8;
+}
+#timeline:not([hidden]) + #speed-panel-content:not(.collapsed) {
+    padding: 10px 16px 14px;
+    gap: 4px;
+    text-align: center;
+    max-height: none;
+}
+#timeline:not([hidden]) + #speed-panel-content #time-speed { height: 32px; }
+#timeline:not([hidden]) + #speed-panel-content #speed-timing-label { color: #b6ccdf; }
