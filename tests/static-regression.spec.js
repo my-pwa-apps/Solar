@@ -95,7 +95,9 @@ test('every three.js addon and transitive module the app imports is self-hosted 
   // Collect static and lazy addon imports from application code, then
   // recursively walk their relative imports inside vendor/three@<version>/examples/jsm/
   // so that missing transitive modules (Pass.js, shaders, GLTFLoader, etc.) fail the build.
-  const sourceFiles = ['src/main.js', 'src/modules/SceneManager.js', 'src/modules/SolarSystemModule.js', 'src/modules/utils.js'];
+  const sourceFiles = ['src/main.js', 'src/modules/SceneManager.js', 'src/modules/SolarSystemModule.js',
+    'src/modules/PlanetTextures.js', 'src/modules/PlanetFactory.js', 'src/modules/SolarSimulation.js',
+    'src/modules/utils.js'];
   const addonClosure = new Set();
   const queue = [];
 

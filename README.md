@@ -273,7 +273,10 @@ Solar/
 │   ├── bootstrap/              # Pre-module-load setup (language, install prompt)
 │   ├── modules/
 │   │   ├── SceneManager.js     # Three.js scene, camera, renderer, all WebXR
-│   │   ├── SolarSystemModule.js# Celestial object construction and simulation
+│   │   ├── SolarSystemModule.js # Scene state, lifecycle and public API
+│   │   ├── PlanetTextures.js   # Texture loading, procedural fallbacks and height maps
+│   │   ├── PlanetFactory.js    # Planets, dwarf planets, moons and materials
+│   │   ├── SolarSimulation.js  # Time controls, orbital positions and frame updates
 │   │   ├── solarSystemData.js  # Physical constants and orbital element tables
 │   │   ├── UIManager.js        # Panels, modals, loading, speed controls
 │   │   ├── TextureCache.js     # IndexedDB + in-memory texture cache
@@ -288,6 +291,19 @@ Solar/
 ├── BACKLOG.md                  # Prioritised engineering backlog
 └── README.md                   # This file
 ```
+
+### Solar system lifecycle
+
+Each `SolarSystemModule` owns its scene objects, geometry cache and simulation clock.
+It creates one `PlanetTextures`, `PlanetFactory` and `SolarSimulation` instance.
+The factory uses the texture loader for its materials. The simulation updates the
+same objects that the factory registers. Existing callers can keep using
+`SolarSystemModule` methods.
+
+Scene cleanup replaces the planet and moon collections. Read them through
+`this.system` in the three modules so a rebuilt scene uses the current objects.
+For asynchronous texture loads, check the resource generation before applying
+a result and dispose of textures from an earlier scene.
 
 ## Features in Detail
 

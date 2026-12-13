@@ -1,7 +1,7 @@
 // Space Voyage - Service Worker
-// Version 2.11.0
+// Version 2.12.0
 
-const CACHE_VERSION = '2.11.0';
+const CACHE_VERSION = '2.12.0';
 const CACHE_NAME = `space-voyage-v${CACHE_VERSION}`;
 const RUNTIME_CACHE = `space-voyage-runtime-v${CACHE_VERSION}`;
 const IMAGE_CACHE = `space-voyage-images-v${CACHE_VERSION}`;
@@ -36,6 +36,9 @@ const CORE_CACHE_FILES = [
   './src/bootstrap/initManagers.js',
   './src/modules/SceneManager.js',
   './src/modules/SolarSystemModule.js',
+  './src/modules/PlanetTextures.js',
+  './src/modules/PlanetFactory.js',
+  './src/modules/SolarSimulation.js',
   './src/modules/solarSystemData.js',
   './src/modules/ephemeris.js',
   './src/modules/TextureCache.js',

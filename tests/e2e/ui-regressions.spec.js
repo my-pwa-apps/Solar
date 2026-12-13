@@ -503,3 +503,46 @@ test('a failed initial locale load keeps the English fallback consistent', async
     saved: localStorage.getItem('appLanguage')
   }))).toEqual({ language: 'en', document: 'en', selector: 'en', manifest: expect.stringContaining('manifest.json'), saved: 'en' });
 });
+
+test('planet creation, texture fallbacks and time changes stay with their own solar system', async ({ page }) => {
+  await setupPage(page);
+  const result = await page.evaluate(async () => {
+    const THREE = await import('three');
+    const { SolarSystemModule } = await import('/src/modules/SolarSystemModule.js');
+    const scene = new THREE.Scene();
+    const solar = new SolarSystemModule(null);
+    const other = new SolarSystemModule(null);
+    const initialJD = other.simulatedJD;
+    const createOrcus = () => solar.createPlanet(scene, {
+      id: 'orcus', name: 'Orcus', radius: 1, distance: 25, color: 0xffffff
+    });
+    const body = solar.planets.orcus = createOrcus();
+    solar.setScientificMode(true, { rebuildOrbits: false });
+    solar.seekToJulianDate(2451545, { rebuildOrbits: false });
+    const start = body.position.clone();
+    solar.seekToJulianDate(2451645, { rebuildOrbits: false });
+    const moved = body.position.distanceTo(start) > 0 && solar.simulatedHours === 2400;
+
+    // Resolve a previous scene's texture only after a new planet uses the same key.
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const receiver = await new Promise(resolve => {
+      body.material.map = solar.loadPlanetTextureReal('orcus', [], function () {
+        resolve(this === solar);
+        return pending;
+      });
+    });
+    solar.cleanup(scene);
+    const replacement = solar.planets.orcus = createOrcus();
+    let disposed = false;
+    const oldMap = solar.createMarsBumpMap(8);
+    oldMap.addEventListener('dispose', () => { disposed = true; });
+    release(oldMap);
+    await pending;
+    const isolated = !other.scientificMode && other.simulatedJD === initialJD && other.objects.length === 0;
+    const intact = replacement.material.map === null && scene.children.length === 1;
+    solar.cleanup(scene);
+    return { moved, receiver, disposed, isolated, intact };
+  });
+  expect(result).toEqual({ moved: true, receiver: true, disposed: true, isolated: true, intact: true });
+});
