@@ -16,9 +16,18 @@ import { safeGetItem, safeSetItem } from './storage.js';
 // Late-binding: always delegate to window.t at call time (not captured at import time)
 const t = (key) => (window.t || ((k) => k))(key);
 
+const MISSION_MODELS = {
+ jwst: './models/spacecraft/jwst.glb',
+ juno: './models/spacecraft/juno.glb',
+ cassini: './models/spacecraft/cassini.glb',
+ newHorizons: './models/spacecraft/new-horizons.glb',
+ pioneer10: './models/spacecraft/pioneer.glb',
+ pioneer11: './models/spacecraft/pioneer.glb'
+};
 const SPACECRAFT_MODELS = {
  iss: './models/spacecraft/iss.glb',
  hubble: './models/spacecraft/hubble.glb',
+ ...MISSION_MODELS,
  voyager1: './models/spacecraft/voyager.glb',
  voyager2: './models/spacecraft/voyager.glb'
 };
@@ -7048,6 +7057,10 @@ let actualRadius;
  } else if (userData.type === 'nebula') {
  // Nebulae: Clouds in space, zoom to show details
  distance = actualRadius * 3.5;
+ } else if (userData.isSpacecraft && userData.lod && this._useImportedSpacecraftModels() &&
+ Object.hasOwn(MISSION_MODELS, userData.nameKey)) {
+ // Imported probes fill the LOD sphere, including long antenna booms.
+ distance = Math.max(userData.lod.radius * 4.5, 0.25);
  } else if (userData.isSpacecraft && userData.distance > 100) {
  // Distant spacecraft: zoom in close enough to see them clearly
  distance = Math.max(actualRadius * 10, 5);

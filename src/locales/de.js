@@ -1,6 +1,6 @@
 const translations = {
   "spacecraftModelSetting": "Darstellung der Raumfahrzeuge",
-  "spacecraftModelDescription": "Nur ISS, Hubble und Voyager. Automatisch nutzt importierte Modelle in VR, auf anderen mobilen und leistungsschwachen Geräten jedoch prozedurale Formen. Modelle benötigen mehr Speicher und laden bei Auswahl; bei Ladefehlern bleiben prozedurale Formen sichtbar.",
+  "spacecraftModelDescription": "ISS, Hubble, Voyager, Webb, Juno, Cassini, New Horizons und Pioneer. Automatisch nutzt importierte Modelle in VR, auf anderen mobilen und leistungsschwachen Geräten jedoch prozedurale Formen. Modelle benötigen mehr Speicher und laden bei Auswahl; bei Ladefehlern bleiben prozedurale Formen sichtbar.",
   "spacecraftModelAuto": "Automatisch (geräteabhängig)",
   "spacecraftModelImported": "Importierte Modelle (mehr Details)",
   "spacecraftModelProcedural": "Prozedural (sparsam)",

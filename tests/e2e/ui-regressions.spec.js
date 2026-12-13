@@ -594,3 +594,45 @@ test('planet haze follows the Sun and leaves the night side dark', async ({ page
   expect(result.left[1]).toBeGreaterThan(30);
   expect(result.left[0]).toBeLessThan(3);
 });
+
+test('mission models load on selection, share Pioneer assets and restore procedural detail', async ({ page }) => {
+  await setupPage(page);
+  const result = await page.evaluate(async () => {
+    const THREE = await import('three');
+    const { SolarSystemModule } = await import('/src/modules/SolarSystemModule.js');
+    const solar = new SolarSystemModule(null);
+    solar.setSpacecraftModelMode('imported');
+    solar.createSpacecraft(new THREE.Scene());
+    const keys = ['jwst', 'juno', 'cassini', 'newHorizons', 'pioneer10', 'pioneer11'];
+    const craft = keys.map(key => solar.spacecraft.find(item => item.userData.nameKey === key));
+    const originals = craft.map(item => [...item.userData.lod.detail.children]);
+    const initial = solar._spacecraftModelAssets.size;
+    await Promise.all(craft.map(item => solar._loadSpacecraftModel(item)));
+    const ready = craft.every(({ userData: { modelState, lod } }, i) => {
+      if (modelState?.status !== 'ready' || modelState.model.parent !== lod.detail) return false;
+      const bounds = new THREE.Box3().setFromObject(modelState.model);
+      const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+      return Math.abs(sphere.radius - lod.radius) < 0.0001 && originals[i].every(child => !child.visible);
+    });
+    const [a, b] = craft.slice(-2).map(item => item.userData.modelState.model.getObjectByProperty('isMesh', true));
+    const shared = a !== b && a.geometry === b.geometry && a.material === b.material;
+    const loaded = solar._spacecraftModelAssets.size;
+    solar.setSpacecraftModelMode('procedural');
+    const restored = craft.every(({ userData: { modelState, lod } }, i) =>
+      !modelState && originals[i].every(child => child.visible && child.parent === lod.detail));
+    return { initial, ready, shared, loaded, restored, remaining: solar._spacecraftModelAssets.size };
+  });
+  expect(result).toEqual({ initial: 0, ready: true, shared: true, loaded: 5, restored: true, remaining: 0 });
+
+  await page.route('**/jwst.glb', route => route.abort());
+  expect(await page.evaluate(async () => {
+    const THREE = await import('three');
+    const { SolarSystemModule } = await import('/src/modules/SolarSystemModule.js');
+    const solar = new SolarSystemModule(null);
+    solar.setSpacecraftModelMode('imported');
+    solar.createSpacecraft(new THREE.Scene());
+    const webb = solar.spacecraft.find(item => item.userData.nameKey === 'jwst');
+    await solar._loadSpacecraftModel(webb);
+    return webb.userData.modelState.status === 'fallback' && webb.userData.lod.detail.children.every(child => child.visible);
+  })).toBe(true);
+});

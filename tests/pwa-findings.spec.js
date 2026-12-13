@@ -191,6 +191,11 @@ test('controller profile subset and spacecraft media have a local offline closur
     'models/spacecraft/hubble.glb',
     'models/spacecraft/iss.glb',
     'models/spacecraft/voyager.glb',
+    'models/spacecraft/jwst.glb',
+    'models/spacecraft/juno.glb',
+    'models/spacecraft/cassini.glb',
+    'models/spacecraft/new-horizons.glb',
+    'models/spacecraft/pioneer.glb',
     'vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
     'vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'
   ]) {
@@ -202,6 +207,11 @@ test('controller profile subset and spacecraft media have a local offline closur
 test('selected spacecraft models stay self-contained and within geometry and download budgets', async () => {
   for (const [name, budget] of Object.entries({
     iss: { bytes: 50 * 1024, triangles: 8000, primitives: 6 },
+    jwst: { bytes: 140 * 1024, triangles: 24000, primitives: 6 },
+    juno: { bytes: 110 * 1024, triangles: 19000, primitives: 4 },
+    cassini: { bytes: 220 * 1024, triangles: 26000, primitives: 1 },
+    'new-horizons': { bytes: 95 * 1024, triangles: 24000, primitives: 5 },
+    pioneer: { bytes: 80 * 1024, triangles: 9000, primitives: 1 },
     voyager: { bytes: 200 * 1024, triangles: 25000, primitives: 4 }
   })) {
     const buffer = await fs.readFile(path.join(repoRoot, `models/spacecraft/${name}.glb`));

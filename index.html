@@ -26,10 +26,10 @@
     </script>
 
     <!-- Capture beforeinstallprompt early, before heavy module scripts load -->
-    <script src="./src/bootstrap/installPromptCapture.js?v=3.0.0"></script>
+    <script src="./src/bootstrap/installPromptCapture.js?v=3.1.0"></script>
 
     <!-- Language Detection - Must load first -->
-    <link id="pwa-manifest" rel="manifest" href="./manifest.json?v=3.0.0" crossorigin="use-credentials">
+    <link id="pwa-manifest" rel="manifest" href="./manifest.json?v=3.1.0" crossorigin="use-credentials">
     
     <!-- Primary Meta Tags -->
     <title>Space Voyage - Interactive 3D Solar System & VR Experience</title>
@@ -94,13 +94,13 @@
     <link rel="icon" type="image/png" sizes="44x44" href="./icons/windows11/Square44x44Logo.altform-unplated_targetsize-44.png">
     
     <!-- Preload critical resources -->
-    <link rel="modulepreload" href="./src/i18n.js?v=3.0.0">
-    <link rel="preload" href="./src/styles/main.css?v=3.0.0" as="style">
-    <link rel="preload" href="./src/styles/ui.css?v=3.0.0" as="style">
+    <link rel="modulepreload" href="./src/i18n.js?v=3.1.0">
+    <link rel="preload" href="./src/styles/main.css?v=3.1.0" as="style">
+    <link rel="preload" href="./src/styles/ui.css?v=3.1.0" as="style">
     
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="./src/styles/main.css?v=3.0.0">
-    <link rel="stylesheet" href="./src/styles/ui.css?v=3.0.0">
+    <link rel="stylesheet" href="./src/styles/main.css?v=3.1.0">
+    <link rel="stylesheet" href="./src/styles/ui.css?v=3.1.0">
     
 </head>
 <body>
@@ -470,7 +470,7 @@
             </div>
             <div class="settings-section">
                 <label for="spacecraft-model-mode" class="settings-label" data-i18n="spacecraftModelSetting">Spacecraft appearance</label>
-                <p id="spacecraft-model-description" class="settings-description" data-i18n="spacecraftModelDescription">ISS, Hubble and Voyager only. Automatic uses imported models in VR, but keeps other mobile and low-power devices procedural. Models use more memory and load on selection; failed downloads keep procedural shapes.</p>
+                <p id="spacecraft-model-description" class="settings-description" data-i18n="spacecraftModelDescription">ISS, Hubble, Voyager, Webb, Juno, Cassini, New Horizons and Pioneer. Automatic uses imported models in VR, but keeps other mobile and low-power devices procedural. Models use more memory and load on selection; failed downloads keep procedural shapes.</p>
                 <select id="spacecraft-model-mode" class="language-selector settings-language-selector" aria-describedby="spacecraft-model-description">
                     <option value="auto" data-i18n="spacecraftModelAuto">Automatic (device-aware)</option>
                     <option value="imported" data-i18n="spacecraftModelImported">Imported models (higher detail)</option>
@@ -490,9 +490,9 @@
         </div>
     </div>
     <!-- Main Application Script with cache buster -->
-    <script type="module" src="./src/bootstrap/startApp.js?v=3.0.0"></script>
+    <script type="module" src="./src/bootstrap/startApp.js?v=3.1.0"></script>
     
     <!-- Initialize Modules -->
-    <script type="module" src="./src/bootstrap/initManagers.js?v=3.0.0"></script>
+    <script type="module" src="./src/bootstrap/initManagers.js?v=3.1.0"></script>
 </body>
 </html>

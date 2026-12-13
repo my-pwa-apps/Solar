@@ -14,6 +14,11 @@ controller manufacturers is implied. Credits are also linked from Settings.
 | `models/spacecraft/hubble.glb` | [NASA 3D Resources: Hubble Space Telescope (A)](https://science.nasa.gov/3d-resources/hubble-space-telescope-a/), NASA. Catalog published March 28, 2025. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Original GLB, unchanged; centered and uniformly normalized at runtime. 7,672 triangles, 5 materials, embedded images. A visual representation, not an engineering model. |
 | `models/spacecraft/iss.glb` | [NASA 3D Resources: International Space Station (ISS) (A)](https://science.nasa.gov/3d-resources/international-space-station-iss-a/), NASA/Ames Research Center. Catalog published April 7, 2025. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Original 39,708-byte GLB, unchanged; centered and uniformly normalized at runtime. 6,642 triangles, 6 materials, no image textures. Simplified configuration, not a current engineering reference. |
 | `models/spacecraft/voyager.glb` | [NASA 3D Resources: Voyager Probe (B)](https://science.nasa.gov/3d-resources/voyager-probe-b/), NASA. Catalog published April 18, 2025. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Derived from `Voyager Probe (B).glb`: removed redundant embedded PNG fallbacks, resized both 1024px images to 512px, re-encoded as WebP quality 90. WebP support required. Geometry unchanged (20,390 triangles); centered/normalized at runtime. Shared by Voyager 1 and 2 as an illustrative representation, not a per-mission engineering model. |
+| `models/spacecraft/jwst.glb` | [NASA 3D Resources: James Webb Space Telescope (B)](https://science.nasa.gov/3d-resources/james-webb-space-telescope-b/), NASA/Christopher R. Meaney. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Simplified mesh, six materials and reconstructed gold mirror segments. |
+| `models/spacecraft/juno.glb` | [NASA 3D Resources: Juno (B)](https://science.nasa.gov/3d-resources/juno-b/), NASA. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Reduced geometry and four simplified materials. |
+| `models/spacecraft/cassini.glb` | [NASA 3D Resources: Cassini-Huygens (A)](https://science.nasa.gov/3d-resources/cassini-huygens-a/), NASA/Brian E. Kumanchik. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Merged geometry and packed surface textures into a WebP atlas. |
+| `models/spacecraft/new-horizons.glb` | [NASA 3D Resources: New Horizons](https://science.nasa.gov/3d-resources/new-horizons/), NASA. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Assembled the antenna, body and RTG from the printable STL set, simplified and colorized. |
+| `models/spacecraft/pioneer.glb` | [NASA 3D Resources: Pioneer 10](https://github.com/nasa/NASA-3D-Resources/tree/master/3D%20Models/Pioneer%2010), NASA. | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Merged geometry and packed textures into a WebP atlas. Also represents Pioneer 11. |
 | `vendor/xr-input-profiles/` | [WebXR Input Profiles assets](https://github.com/immersive-web/webxr-input-profiles), `@webxr-input-profiles/assets` **1.0.20**, copyright 2019 Amazon. | [MIT license](vendor/xr-input-profiles/LICENSE.md), upstream [notes and trademark restrictions](vendor/xr-input-profiles/README.md). Selected `generic-trigger`, `oculus-touch-v2`, `oculus-touch-v3`, `meta-quest-touch-plus`; generated profile index trimmed to those assets. Controller trademarks are not licensed for endorsement or alternate skins. |
 | `vendor/three@0.186.1/examples/jsm/libs/draco/` | [Google Draco](https://github.com/google/draco), distributed with Three.js 0.186.1. | [Apache 2.0](vendor/three@0.186.1/examples/jsm/libs/draco/LICENSE). Unmodified glTF WASM decoder and wrapper, matching upstream [distribution notes](vendor/three@0.186.1/examples/jsm/libs/draco/README.md). |
 
@@ -22,9 +27,9 @@ Individual third-party credits, protected identifiers, no-endorsement conditions
 and promotional/commercial restrictions still apply. Recheck the linked source
 and usage terms for a new use or redistribution context.
 
-The NASA JWST (B) download was evaluated but **is not shipped**: about 99,239
-triangles and 36 materials did not justify replacing the lightweight procedural
-model. No new Parker Solar Probe object has been added.
+The five models added in 3.1 were adapted in Blender 4.3 and compressed with
+glTF Transform and Draco. Materials include a small emissive contribution
+to keep shadowed features visible. Colors and lighting are illustrative.
 
 ## Existing textures and provenance limits
 

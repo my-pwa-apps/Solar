@@ -1,7 +1,7 @@
 // Space Voyage - Service Worker
-// Version 3.0.0
+// Version 3.1.0
 
-const CACHE_VERSION = '3.0.0';
+const CACHE_VERSION = '3.1.0';
 const CACHE_NAME = `space-voyage-v${CACHE_VERSION}`;
 const RUNTIME_CACHE = `space-voyage-runtime-v${CACHE_VERSION}`;
 const IMAGE_CACHE = `space-voyage-images-v${CACHE_VERSION}`;
@@ -109,6 +109,11 @@ const ASSET_CACHE_FILES = [
   './models/spacecraft/hubble.glb',
   './models/spacecraft/iss.glb',
   './models/spacecraft/voyager.glb',
+  './models/spacecraft/jwst.glb',
+  './models/spacecraft/juno.glb',
+  './models/spacecraft/cassini.glb',
+  './models/spacecraft/new-horizons.glb',
+  './models/spacecraft/pioneer.glb',
   './vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
   './vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js',
   './vendor/three@0.186.1/examples/jsm/libs/draco/LICENSE',
