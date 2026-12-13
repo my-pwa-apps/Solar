@@ -29,7 +29,7 @@ export function prefersReducedMotion() {
 }
 
 /** App version — single source of truth for SW and texture cache invalidation. */
-export const APP_VERSION = '2.10.345';
+export const APP_VERSION = '2.11.0';
 export const MAX_SIMULATION_SPEED = 525960;
 
 export const CONFIG = {
@@ -140,10 +140,6 @@ export class TextureGeneratorUtils {
   */
  static noise(x, y, seed = 0) {
  const ix = Math.floor(x), iy = Math.floor(y);
- const fx = x - ix, fy = y - iy;
- // Quintic smoothstep (Ken Perlin's improved C2-continuous)
- const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
- const uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
  // Hash function for corner values
  const h = (a, b) => {
  const n = Math.sin(a * 127.1 + b * 311.7 + seed * 45.164) * 43758.5453;
@@ -151,6 +147,30 @@ export class TextureGeneratorUtils {
  };
  const a = h(ix, iy), b = h(ix + 1, iy);
  const c = h(ix, iy + 1), d = h(ix + 1, iy + 1);
+ return TextureGeneratorUtils._interpolateNoise(x - ix, y - iy, a, b, c, d);
+ }
+
+ // Sample the same seed-zero noise over [0, width) x [0, height).
+ static createNoiseGrid(width, height) {
+ const stride = width + 1;
+ const grid = new Float64Array(stride * (height + 1));
+ for (let y = 0; y <= height; y++) {
+ for (let x = 0; x <= width; x++) {
+ grid[y * stride + x] = TextureGeneratorUtils.noise(x, y);
+ }
+ }
+ return (x, y) => {
+ const ix = Math.floor(x), iy = Math.floor(y);
+ const i = iy * stride + ix;
+ return TextureGeneratorUtils._interpolateNoise(x - ix, y - iy,
+ grid[i], grid[i + 1], grid[i + stride], grid[i + stride + 1]);
+ };
+ }
+
+ static _interpolateNoise(fx, fy, a, b, c, d) {
+ // Quintic smoothstep (Ken Perlin's improved C2-continuous)
+ const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+ const uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
  }
 

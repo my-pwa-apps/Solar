@@ -1841,15 +1841,19 @@ export class SolarSystemModule {
  return Math.abs(angle - Math.floor(angle));
  };
  
- const turbulence = (x, y, size) => {
- let value = 0, initialSize = size;
- while (size >= 1) {
- value += noise(x / size, y / size) * size;
- size /= 2.0;
+ // The three layers sample overlapping powers of two. Compute each
+ // frequency once per pixel, keeping the original accumulation order.
+ const samples = new Float64Array(10);
+ const turbulence = (start, count) => {
+ let value = 0;
+ let weight = 1;
+ for (let i = start; i < start + count; i++) {
+ value += samples[i] * weight;
+ weight *= 0.5;
  }
- return value / initialSize;
+ return value;
  };
- 
+
  const imageData = ctx.createImageData(size, size);
  const data = imageData.data;
  
@@ -1858,23 +1862,17 @@ export class SolarSystemModule {
  const idx = (y * size + x) * 4;
  const nx = x / size * 2, ny = y / size * 2;
  
- // Match land areas from main texture
- const continents = turbulence(nx * 4, ny * 4, 128);
- const mountains = turbulence(nx * 8, ny * 8, 64) * 0.5;
- const details = turbulence(nx * 16, ny * 16, 32) * 0.25;
- const elevation = (continents + mountains + details) / 200;
- 
- let gray;
- if (elevation > 0.48) {
- // Land: higher elevation (LOWERED from 0.53 to 0.48)
- const landHeight = (elevation - 0.48) * 10;
- const mountainNoise = turbulence(nx * 12, ny * 12, 128) / 100;
- gray = Math.floor(140 + landHeight * 80 + mountainNoise * 60);
- } else {
- // Ocean: lower elevation
- gray = Math.floor(100 - (0.48 - elevation) * 80);
+ for (let i = 0, scale = 4 / 128; i < samples.length; i++, scale *= 2) {
+ samples[i] = noise(nx * scale, ny * scale);
  }
- 
+ const continents = turbulence(0, 8);
+ const mountains = turbulence(2, 7) * 0.5;
+ const details = turbulence(4, 6) * 0.25;
+ const elevation = (continents + mountains + details) / 200;
+ // Each layer sums to less than 2 before weighting, so the former
+ // 0.48 land threshold was unreachable. Preserve the existing heights.
+ const gray = Math.floor(100 - (0.48 - elevation) * 80);
+
  data[idx] = Math.max(0, Math.min(255, gray));
  data[idx + 1] = Math.max(0, Math.min(255, gray));
  data[idx + 2] = Math.max(0, Math.min(255, gray));
@@ -2234,40 +2232,37 @@ export class SolarSystemModule {
  return texture;
  }
  
- createMarsBumpMap(size) {
- const canvas = document.createElement('canvas');
- canvas.width = size;
- canvas.height = size;
- const ctx = canvas.getContext('2d', { willReadFrequently: true });
- 
+ // Three.js reads only the red channel for bump mapping. Store rows
+ // bottom-up because DataTexture does not flip Y like CanvasTexture.
+ _createHeightTexture(size, heightAt) {
+ const data = new Uint8Array(size * size);
+ for (let y = 0; y < size; y++) {
+ const row = (size - 1 - y) * size;
+ for (let x = 0; x < size; x++) {
+ data[row + x] = heightAt(x / size, y / size);
+ }
+ }
+ const texture = new THREE.DataTexture(data, size, size, THREE.RedFormat);
+ texture.magFilter = THREE.LinearFilter;
+ texture.minFilter = THREE.LinearMipmapLinearFilter;
+ texture.generateMipmaps = true;
+ texture.needsUpdate = true;
+ return texture;
+ }
+
+ _createNoiseBumpMap(size, bands, coarse, fine, amplitude) {
  const noise = (x, y) => {
  const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
  return n - Math.floor(n);
  };
- 
- const imageData = ctx.createImageData(size, size);
- const data = imageData.data;
- 
- for (let y = 0; y < size; y++) {
- for (let x = 0; x < size; x++) {
- const idx = (y * size + x) * 4;
- const nx = x / size, ny = y / size;
- 
- // Mountains and canyons
- const elevation = noise(nx * 20, ny * 20) * 0.5 + noise(nx * 40, ny * 40) * 0.5;
- const gray = Math.floor(128 + elevation * 100);
- 
- data[idx] = gray;
- data[idx + 1] = gray;
- data[idx + 2] = gray;
- data[idx + 3] = 255;
+ return this._createHeightTexture(size, (x, y) => {
+ const elevation = noise(x * 20, y * bands) * coarse + noise(x * 40, y * bands * 2) * fine;
+ return Math.floor(128 + elevation * amplitude);
+ });
  }
- }
- 
- ctx.putImageData(imageData, 0, 0);
- const texture = new THREE.CanvasTexture(canvas);
- texture.needsUpdate = true;
- return texture;
+
+ createMarsBumpMap(size) {
+ return this._createNoiseBumpMap(size, 20, 0.5, 0.5, 100);
  }
  
  // ===== MOON TEXTURES =====
@@ -2580,39 +2575,7 @@ export class SolarSystemModule {
  }
  
  createJupiterBumpMap(size) {
- const canvas = document.createElement('canvas');
- canvas.width = size;
- canvas.height = size;
- const ctx = canvas.getContext('2d', { willReadFrequently: true });
- 
- const noise = (x, y) => {
- const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
- return n - Math.floor(n);
- };
- 
- const imageData = ctx.createImageData(size, size);
- const data = imageData.data;
- 
- for (let y = 0; y < size; y++) {
- for (let x = 0; x < size; x++) {
- const idx = (y * size + x) * 4;
- const nx = x / size, ny = y / size;
- 
- // Atmospheric turbulence
- const elevation = noise(nx * 20, ny * 8) * 0.7 + noise(nx * 40, ny * 16) * 0.3;
- const gray = Math.floor(128 + elevation * 40);
- 
- data[idx] = gray;
- data[idx + 1] = gray;
- data[idx + 2] = gray;
- data[idx + 3] = 255;
- }
- }
- 
- ctx.putImageData(imageData, 0, 0);
- const texture = new THREE.CanvasTexture(canvas);
- texture.needsUpdate = true;
- return texture;
+ return this._createNoiseBumpMap(size, 8, 0.7, 0.3, 40);
  }
  
  createSaturnTexture(size) {
@@ -2647,27 +2610,12 @@ export class SolarSystemModule {
  }
  
  createSaturnBumpMap(size) {
- // Use reusable utilities
- const { canvas, ctx, imageData, data } = TextureGeneratorUtils.createCanvas(size);
- 
- for (let y = 0; y < size; y++) {
- for (let x = 0; x < size; x++) {
- const idx = (y * size + x) * 4;
- const nx = x / size, ny = y / size;
- 
- // Subtle atmospheric variation
- const elevation = TextureGeneratorUtils.noise(nx * 15, ny * 6) * 0.8 + TextureGeneratorUtils.noise(nx * 30, ny * 12) * 0.2;
- const gray = Math.floor(128 + elevation * 30);
- 
- data[idx] = gray;
- data[idx + 1] = gray;
- data[idx + 2] = gray;
- data[idx + 3] = 255;
- }
- }
- 
- TextureGeneratorUtils.applyImageData(ctx, imageData);
- return TextureGeneratorUtils.finalizeTexture(canvas);
+ // Both layers sample the same small lattice of smooth noise.
+ const noise = TextureGeneratorUtils.createNoiseGrid(30, 12);
+ return this._createHeightTexture(size, (x, y) => {
+ const elevation = noise(x * 15, y * 6) * 0.8 + noise(x * 30, y * 12) * 0.2;
+ return Math.floor(128 + elevation * 30);
+ });
  }
 
  createUranusTexture(size) {

@@ -398,6 +398,27 @@ test('preserves labels, belt distributions and rendering optimizations', async (
     const galaxiesCulled = galaxies.length > 0 && galaxies.every(galaxy => galaxy.frustumCulled);
     const bumpDimensions = ['earth', 'mars', 'mercury']
       .map(name => solar.planets[name].material.bumpMap.image.width);
+    const { TextureGeneratorUtils } = await import('/src/modules/utils.js');
+    const hash = (x, y) => {
+      const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+      return n - Math.floor(n);
+    };
+    const noise = TextureGeneratorUtils.noise;
+    const heights = {
+      mars: (x, y) => (hash(x * 20, y * 20) * 0.5 + hash(x * 40, y * 40) * 0.5) * 100,
+      jupiter: (x, y) => (hash(x * 20, y * 8) * 0.7 + hash(x * 40, y * 16) * 0.3) * 40,
+      saturn: (x, y) => (noise(x * 15, y * 6) * 0.8 + noise(x * 30, y * 12) * 0.2) * 30
+    };
+    const compactBumps = Object.entries(heights).every(([name, heightAt]) => {
+      const map = solar.planets[name].material.bumpMap;
+      const { width, height, data } = map.image;
+      if (!map.isDataTexture || map.format !== THREE.RedFormat || map.flipY ||
+          data.byteLength !== width * height || !map.generateMipmaps ||
+          map.minFilter !== THREE.LinearMipmapLinearFilter || map.magFilter !== THREE.LinearFilter) return false;
+      // Compare top-down canvas coordinates against bottom-up GPU storage.
+      return [[0, 0], [17, 81], [width - 1, height - 1], [51, height - 2]].every(([x, y]) =>
+        data[(height - 1 - y) * width + x] === Math.floor(128 + heightAt(x / width, y / height)));
+    });
     const dwarfSegments = solar.planets.pluto.geometry.parameters.widthSegments;
     const planetSegments = solar.planets.earth.geometry.parameters.widthSegments;
     const materials = new Set();
@@ -498,7 +519,7 @@ test('preserves labels, belt distributions and rendering optimizations', async (
     solar.cleanup(sceneManager.scene);
     return {
       labelWidth: canvas.width, labelHeight: canvas.height, opaquePixels, renderedPixels,
-      original, scaled, restored, jetInstances, jetHit, galaxiesCulled, bumpDimensions,
+      original, scaled, restored, jetInstances, jetHit, galaxiesCulled, bumpDimensions, compactBumps,
       dwarfSegments, planetSegments, materialCacheComplete, faded, fadeRestored,
       warmedKeys, warmupSize, postProcessing, disposedJets
     };
@@ -520,6 +541,7 @@ test('preserves labels, belt distributions and rendering optimizations', async (
   expect(result.jetHit).toBe(true);
   expect(result.disposedJets).toBe(6);
   expect(result.galaxiesCulled).toBe(true);
+  expect(result.compactBumps).toBe(true);
   expect(result.bumpDimensions.every(width => width <= 1024)).toBe(true);
   expect(result.dwarfSegments).toBeLessThanOrEqual(64);
   expect(result.planetSegments).toBeGreaterThanOrEqual(result.dwarfSegments);
