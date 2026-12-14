@@ -668,3 +668,36 @@ test('switching targets or losing a shape download preserves small-body fallback
     return !detail.current && bodies.every((body, i) => body.geometry === originals[i]);
   })).toBe(true);
 });
+
+test('Mars moon detail keeps a late Viking texture even when the normal map fails', async ({ page }) => {
+  await setupPage(page);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/phobos_viking.webp', async route => {
+    await gate;
+    await route.continue();
+  });
+  await page.route('**/phobos_normal.webp', route => route.abort());
+  const loaded = await page.evaluate(async () => {
+    const THREE = await import('three');
+    const { SolarSystemModule } = await import('/src/modules/SolarSystemModule.js');
+    const solar = new SolarSystemModule(null);
+    const mars = new THREE.Group();
+    mars.userData = { id: 'mars', name: 'Mars', moons: [] };
+    solar.createMoon(mars, { id: 'phobos', name: 'Phobos', radius: 0.08, distance: 1.5, speed: 3 });
+    const body = solar.moons.phobos;
+    const { geometry, material } = body;
+    window.moonTest = { solar, body, geometry, material };
+    await solar.smallBodyDetail.select(body);
+    return body.geometry !== geometry && body.material === material && !material.normalMap;
+  });
+  release();
+  expect(loaded).toBe(true);
+  await page.waitForFunction(() => window.moonTest.body.userData.remoteTextureLoaded);
+  expect(await page.evaluate(() => {
+    const { solar, body, geometry, material } = window.moonTest;
+    const map = body.material.map;
+    solar.smallBodyDetail.clear();
+    return body.geometry === geometry && body.material === material && material.map === map && map.image.width === 1440;
+  })).toBe(true);
+});

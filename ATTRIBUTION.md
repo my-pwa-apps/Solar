@@ -49,12 +49,34 @@ are credited to the individual missions and authors below.
 | 67P | Rosetta OSIRIS, T. Barnes and T. Farnham (eds.), NASA PDS and ESA PSA RO-C-OSINAC/OSIWAC-5-67P-SHAPE-V1.0, [ROS_CG_K024_OMSDLAM_N_V1.BDS](https://naif.jpl.nasa.gov/pub/naif/ROSETTA/kernels/dsk/ROS_CG_K024_OMSDLAM_N_V1.BDS) |
 
 The DSK meshes were extracted with SpiceyPy. Blender 4.3 centered, normalized
-and simplified the geometry and added illustrative vertex colors. glTF Transform
+and simplified the geometry. The six non-moon meshes use illustrative vertex colors. glTF Transform
 applied Draco compression. The app exaggerates sizes for legibility. Surface
 colors, spin axes and illumination are illustrative. Orbital elements for the
 new targets come from [JPL SBDB](https://ssd-api.jpl.nasa.gov/doc/sbdb.html).
 The simulation uses fixed Keplerian elements and the existing simplified comet
 orbit orientation. Positions are educational approximations.
+
+### Mars moon surfaces in 3.2.1
+
+The color textures and the rendered views in the README use Viking imagery
+processed by the USGS from the JPL/Caltech planetary map database.
+Credit NASA/JPL/Solar System Simulator.
+See the [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+
+| File under `textures/moons/` | Source |
+| --- | --- |
+| `phobos_viking.webp` | [NASA Mars – Phobos](https://science.nasa.gov/3d-resources/mars-phobos/) ([JPEG](https://github.com/nasa/NASA-3D-Resources/blob/master/Images%20and%20Textures/Mars%20-%20Phobos/Mars%20-%20Phobos.jpg)) |
+| `deimos_viking.webp` | [NASA Mars – Deimos](https://science.nasa.gov/3d-resources/mars-deimos/) ([JPEG](https://github.com/nasa/NASA-3D-Resources/blob/master/Images%20and%20Textures/Mars%20-%20Deimos/Mars%20-%20Deimos.jpg)) |
+| `phobos_normal.webp`, `deimos_normal.webp` | Derived from the Willner and Thomas DSKs credited above. |
+
+The 1440 × 720 grayscale mosaics have reduced broad illumination gradients
+and a corrected wrap edge. A material tint approximates surface color.
+Source shadows, varying resolution and gaps remain, especially on Deimos.
+The images are not calibrated albedo measurements. Longitude increases eastward
+from the central meridian. The north pole maps to the top of each image.
+Blender projected the original mesh normals into the simplified surface's
+tangent frame at each sampled longitude and latitude. These normal maps
+preserve relief within the resolution of the original shape data.
 
 ## Existing textures and provenance limits
 

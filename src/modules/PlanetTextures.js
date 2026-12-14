@@ -479,7 +479,7 @@ export class PlanetTextures {
     // Internal: apply successful remote texture
     _onPlanetTextureSuccess(planetName, tex, url, sourceType) {
         try {
-            if (planetName.toLowerCase() === 'earth') {
+            if (['earth', 'phobos', 'deimos'].includes(planetName.toLowerCase())) {
                 this._configureSphericalSurfaceTexture(tex, { colorSpace: THREE.SRGBColorSpace });
             } else {
                 tex.colorSpace = THREE.SRGBColorSpace;
@@ -716,15 +716,14 @@ export class PlanetTextures {
         return this.loadPlanetTextureReal('Rhea', primary, this.createMoonTexture, size, []);
     }
 
-    // Phobos texture loader - Mars moon (NASA JPL PIA10368)
+    // Viking mosaics processed by USGS, NASA/JPL/Solar System Simulator.
     createPhobosTextureReal(size) {
-        const primary = ['./textures/moons/phobos_2k.webp'];
+        const primary = ['./textures/moons/phobos_viking.webp'];
         return this.loadPlanetTextureReal('Phobos', primary, this.createPhobosTexture, size, []);
     }
 
-    // Deimos texture loader - Mars moon (Wikimedia/NASA)
     createDeimosTextureReal(size) {
-        const primary = ['./textures/moons/deimos_2k.webp'];
+        const primary = ['./textures/moons/deimos_viking.webp'];
         return this.loadPlanetTextureReal('Deimos', primary, this.createDeimosTexture, size, []);
     }
 

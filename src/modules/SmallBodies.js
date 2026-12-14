@@ -44,7 +44,7 @@ export function scaleAsteroids(system) {
 }
 
 // One active mesh swap at a time. Keep the pickable root, transforms and labels intact.
-// All bundled GLBs contain a single centered mesh of unit radius with baked vertex colors.
+// All bundled GLBs contain a single centered mesh of unit radius with either UVs or baked vertex colors.
 export class SmallBodyDetail {
     clear() {
         const state = this.current;
@@ -52,7 +52,14 @@ export class SmallBodyDetail {
         if (!state?.original) return;
         const { target, original } = state;
         target.geometry.dispose();
-        target.material.dispose();
+        if (target.material === original.material) {
+            // Mars moons keep their live color texture, including late arrivals.
+            target.material.normalMap?.dispose();
+            target.material.normalMap = null;
+            target.material.needsUpdate = true;
+        } else {
+            target.material.dispose();
+        }
         Object.assign(target, original);
     }
 
@@ -66,6 +73,22 @@ export class SmallBodyDetail {
         this.current = state;
         state.promise = this.load(state, id, actualSize || radius);
         return state.promise;
+    }
+
+    async loadNormalMap(state, id) {
+        try {
+            const normal = await new THREE.TextureLoader().loadAsync('./textures/moons/' + id + '_normal.webp');
+            if (state !== this.current) {
+                normal.dispose();
+                return;
+            }
+            normal.wrapS = THREE.RepeatWrapping;
+            normal.anisotropy = 4;
+            state.target.material.normalMap = normal;
+            state.target.material.needsUpdate = true;
+        } catch (error) {
+            if (state === this.current) console.warn('[Models] Using mesh normals for ' + id, error);
+        }
     }
 
     async load(state, id, radius) {
@@ -86,10 +109,16 @@ export class SmallBodyDetail {
                 return;
             }
             geometry.scale(radius, radius, radius);
-            material.roughness = 1;
-            material.emissive.setHex(0x282624);
             const { target } = state;
             state.original = { geometry: target.geometry, material: target.material };
+            if (id === 'phobos' || id === 'deimos') {
+                material.dispose();
+                target.geometry = geometry;
+                await this.loadNormalMap(state, id);
+                return;
+            }
+            material.roughness = 1;
+            material.emissive.setHex(0x282624);
             Object.assign(target, { geometry, material });
         } catch (error) {
             if (state === this.current) {

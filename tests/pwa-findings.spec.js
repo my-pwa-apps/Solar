@@ -641,7 +641,16 @@ test('small bodies have offline, single-mesh models within the geometry budget',
     assert.equal(gltf.meshes[0].primitives.length, 1);
     const primitive = gltf.meshes[0].primitives[0];
     assert.ok(primitive.extensions.KHR_draco_mesh_compression);
-    assert.ok(primitive.attributes.COLOR_0 !== undefined);
+    if (id === 'phobos' || id === 'deimos') {
+      assert.ok(primitive.attributes.TEXCOORD_0 !== undefined);
+      for (const suffix of ['viking', 'normal']) {
+        const texture = 'textures/moons/' + id + '_' + suffix + '.webp';
+        assert.ok(swSource.includes("'./" + texture + "'"), texture);
+        await fs.access(path.join(repoRoot, texture));
+      }
+    } else {
+      assert.ok(primitive.attributes.COLOR_0 !== undefined);
+    }
     assert.ok(gltf.accessors[primitive.indices].count <= 18000 * 3);
     assert.ok(gltf.buffers.every(item => !item.uri) && !gltf.images?.length);
   }

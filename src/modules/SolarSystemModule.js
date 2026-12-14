@@ -7376,6 +7376,11 @@ let actualRadius;
      }
      if (radial.lengthSq() < 1e-9) radial.set(0, 0, 1);
      radial.normalize();
+     if (this.sun && (userData.id === 'phobos' || userData.id === 'deimos')) {
+         // Start on the illuminated side, at an angle that reveals surface relief.
+         const sunlight = this.sun.getWorldPosition(focusScratch.sunPosition).sub(targetPosition).normalize();
+         radial.set(-sunlight.z, 0, sunlight.x).normalize().multiplyScalar(0.7).add(sunlight).normalize();
+     }
      endPos = new THREE.Vector3().copy(targetPosition).addScaledVector(radial, distance);
      endPos.y += distance * 0.3;
      controls.target.copy(targetPosition); // Look at moon

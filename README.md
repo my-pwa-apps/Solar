@@ -65,7 +65,13 @@ An immersive, educational Progressive Web App for exploring our Solar System in 
 
 ### Asset and device budgets
 
-The eight small-body models total 783 KiB and are cached for offline use. Only the selected shape is decoded, with up to 18,000 triangles and one draw call. Changing targets restores the lightweight mesh and releases the previous detail. Failed downloads leave the fallback visible.
+The eight small-body meshes total 730 KiB and are cached for offline use. Only the selected shape is decoded, with up to 18,000 triangles and one draw call. Changing targets restores the lightweight mesh and releases the previous detail. Failed downloads leave the fallback visible.
+
+Phobos and Deimos use [Viking mosaics and normal maps](ATTRIBUTION.md#mars-moon-surfaces-in-321) totaling 323 KiB. Both the lightweight and detailed meshes share the same color texture. The normal map loads on selection. A missing normal map leaves the textured shape intact.
+
+![Three views of Phobos above three views of Deimos](docs/mars-moons.webp)
+
+*Chromium renders under test lighting. Viking maps credited to NASA/JPL/Solar System Simulator.*
 
 - Higher-quality devices select the existing Earth 2K map and upgraded Mars 2K map.
 - NASA's updated Moon color map is available at 1K/2K. Io and Ganymede now have real 1K mobile and 2K higher-quality tiers instead of unconditional 4K images.

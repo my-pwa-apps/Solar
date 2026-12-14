@@ -1086,24 +1086,17 @@ export class PlanetFactory {
                 emissiveIntensity: 0.0,
                 envMapIntensity: 0.1
             });
-        } else if (moonId.includes('phobos')) {
-            // Phobos: Dark reddish-gray with Stickney crater
-            const phobosTexture = this.textures.createPhobosTextureReal(1024);
+        } else if (moonId === 'phobos' || moonId === 'deimos') {
+            // Match the UV-mapped shapes' sub-Mars meridian and retain this material on focus.
+            geometry.rotateY(Math.PI / 2);
+            const phobos = moonId === 'phobos';
             moonMaterial = new THREE.MeshStandardMaterial({
-                map: phobosTexture,
-                roughness: 0.95,
-                metalness: 0.05
+                map: phobos ? this.textures.createPhobosTextureReal(1024) : this.textures.createDeimosTextureReal(1024),
+                color: phobos ? 0x998e89 : 0xb3a99f,
+                roughness: 0.99,
+                metalness: 0,
+                emissive: 0x101010
             });
-            if (DEBUG && DEBUG.enabled) console.log(`[Moon Texture] Created Phobos texture (1024x1024)`);
-        } else if (moonId.includes('deimos')) {
-            // Deimos: Lighter gray, smoother surface
-            const deimosTexture = this.textures.createDeimosTextureReal(1024);
-            moonMaterial = new THREE.MeshStandardMaterial({
-                map: deimosTexture,
-                roughness: 0.92,
-                metalness: 0.05
-            });
-            if (DEBUG && DEBUG.enabled) console.log(`[Moon Texture] Created Deimos texture (1024x1024)`);
         } else if (moonId.includes('io')) {
             // Io: NASA Galileo photorealistic volcanic surface - most volcanically active body
             const ioTexture = this.textures.createIoTextureReal(Math.min(CONFIG.QUALITY.textureSize, 2048));

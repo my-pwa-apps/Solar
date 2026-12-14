@@ -1,7 +1,7 @@
 // Space Voyage - Service Worker
-// Version 3.2.0
+// Version 3.2.1
 
-const CACHE_VERSION = '3.2.0';
+const CACHE_VERSION = '3.2.1';
 const CACHE_NAME = `space-voyage-v${CACHE_VERSION}`;
 const RUNTIME_CACHE = `space-voyage-runtime-v${CACHE_VERSION}`;
 const IMAGE_CACHE = `space-voyage-images-v${CACHE_VERSION}`;
@@ -169,8 +169,10 @@ const ASSET_CACHE_FILES = [
   './textures/moons/miranda_2k.webp',
   './textures/moons/charon_2k.webp',
   // Mars moons - real textures
-  './textures/moons/phobos_2k.webp',
-  './textures/moons/deimos_2k.webp',
+  './textures/moons/phobos_viking.webp',
+  './textures/moons/phobos_normal.webp',
+  './textures/moons/deimos_viking.webp',
+  './textures/moons/deimos_normal.webp',
   // Saturn ring texture
   './textures/rings/saturn_ring_alpha.webp',
   // Nebulae - real Hubble imagery

@@ -2297,7 +2297,11 @@ test.describe('small-body models', () => {
         geometry.computeBoundingSphere();
         const radius = body.userData.actualSize || body.userData.radius;
         const info = solar.getObjectInfo(body);
-        const loaded = geometry !== fallback && geometry.hasAttribute('color')
+        const surface = (id === 'phobos' || id === 'deimos')
+          ? geometry.hasAttribute('uv') && mesh.material.normalMap?.image.width > 1
+            && mesh.material.map?.image.width === 1440 && mesh.material.map.wrapS === mesh.material.normalMap.wrapS
+          : geometry.hasAttribute('color');
+        const loaded = geometry !== fallback && surface
           && Math.abs(geometry.boundingSphere.radius / radius - 1) < 0.02;
         solar.smallBodyDetail.clear();
         results.push({
