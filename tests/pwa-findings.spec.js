@@ -629,3 +629,20 @@ test('precache dependency closure walks app entries, dynamic imports and transit
     `fixture graph: ${[...fixtureGraph].join(', ')}`
   );
 });
+
+test('small bodies have offline, single-mesh models within the geometry budget', async () => {
+  for (const id of ['phobos', 'deimos', 'vesta', 'eros', 'bennu', 'ryugu', 'itokawa', '67p']) {
+    const asset = 'models/small-bodies/' + id + '.glb';
+    assert.ok(swSource.includes("'./" + asset + "'"), asset);
+    const buffer = await fs.readFile(path.join(repoRoot, asset));
+    assert.ok(buffer.length <= 120 * 1024, asset);
+    const gltf = JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString());
+    assert.equal(gltf.meshes.length, 1);
+    assert.equal(gltf.meshes[0].primitives.length, 1);
+    const primitive = gltf.meshes[0].primitives[0];
+    assert.ok(primitive.extensions.KHR_draco_mesh_compression);
+    assert.ok(primitive.attributes.COLOR_0 !== undefined);
+    assert.ok(gltf.accessors[primitive.indices].count <= 18000 * 3);
+    assert.ok(gltf.buffers.every(item => !item.uri) && !gltf.images?.length);
+  }
+});

@@ -2241,6 +2241,8 @@ this.camera.near = 10.0;
  distance = Math.max(radius * 3, 0.3);
  } else if (ud.type === 'DwarfPlanet') {
  distance = Math.max(radius * 2, 0.3);
+ } else if (ud.type === 'asteroid' || ud.id === '67p') {
+ distance = (ud.actualSize || radius) * 4;
  } else if (ud.isComet) {
  distance = 40;
  } else if (ud.isSpacecraft) {

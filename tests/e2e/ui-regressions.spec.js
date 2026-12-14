@@ -636,3 +636,35 @@ test('mission models load on selection, share Pioneer assets and restore procedu
     return webb.userData.modelState.status === 'fallback' && webb.userData.lod.detail.children.every(child => child.visible);
   })).toBe(true);
 });
+
+test('switching targets or losing a shape download preserves small-body fallbacks', async ({ page }) => {
+  await setupPage(page);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/vesta.glb', async route => {
+    await gate;
+    await route.continue();
+  });
+  await page.route('**/eros.glb', route => route.abort());
+  const pending = page.waitForRequest('**/vesta.glb');
+  await page.evaluate(async () => {
+    const THREE = await import('three');
+    const { SmallBodyDetail } = await import('/src/modules/SmallBodies.js');
+    const detail = new SmallBodyDetail();
+    const bodies = ['vesta', 'eros'].map(id => {
+      const body = new THREE.Mesh();
+      body.userData = { id, radius: 1 };
+      return body;
+    });
+    const originals = bodies.map(body => body.geometry);
+    window.shapeTest = { detail, bodies, originals, first: detail.select(bodies[0]) };
+  });
+  await pending;
+  await page.evaluate(() => window.shapeTest.detail.select(window.shapeTest.bodies[1]));
+  release();
+  expect(await page.evaluate(async () => {
+    const { first, detail, bodies, originals } = window.shapeTest;
+    await first;
+    return !detail.current && bodies.every((body, i) => body.geometry === originals[i]);
+  })).toBe(true);
+});

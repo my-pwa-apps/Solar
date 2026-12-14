@@ -1,7 +1,7 @@
 // Space Voyage - Service Worker
-// Version 3.1.0
+// Version 3.2.0
 
-const CACHE_VERSION = '3.1.0';
+const CACHE_VERSION = '3.2.0';
 const CACHE_NAME = `space-voyage-v${CACHE_VERSION}`;
 const RUNTIME_CACHE = `space-voyage-runtime-v${CACHE_VERSION}`;
 const IMAGE_CACHE = `space-voyage-images-v${CACHE_VERSION}`;
@@ -41,6 +41,7 @@ const CORE_CACHE_FILES = [
   './src/modules/PlanetAtmosphere.js',
   './src/modules/Timeline.js',
   './src/modules/SolarSimulation.js',
+  './src/modules/SmallBodies.js',
   './src/modules/solarSystemData.js',
   './src/modules/ephemeris.js',
   './src/modules/TextureCache.js',
@@ -106,6 +107,14 @@ const ASSET_CACHE_FILES = [
   './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/profile.json',
   './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/left.glb',
   './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/right.glb',
+  './models/small-bodies/67p.glb',
+  './models/small-bodies/bennu.glb',
+  './models/small-bodies/deimos.glb',
+  './models/small-bodies/eros.glb',
+  './models/small-bodies/itokawa.glb',
+  './models/small-bodies/phobos.glb',
+  './models/small-bodies/ryugu.glb',
+  './models/small-bodies/vesta.glb',
   './models/spacecraft/hubble.glb',
   './models/spacecraft/iss.glb',
   './models/spacecraft/voyager.glb',

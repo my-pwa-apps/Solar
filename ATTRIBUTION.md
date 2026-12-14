@@ -31,6 +31,31 @@ The five models added in 3.1 were adapted in Blender 4.3 and compressed with
 glTF Transform and Draco. Materials include a small emissive contribution
 to keep shadowed features visible. Colors and lighting are illustrative.
 
+## Small-body models in 3.2
+
+The eight GLBs in `models/small-bodies/` use the following shape data.
+NASA NAIF hosts the SPICE digital shape kernels (DSKs). The underlying data
+are credited to the individual missions and authors below.
+
+| Model | Shape source and credit |
+| --- | --- |
+| Phobos | K. Willner, X. Shi and J. Oberst (2014), DLR, [PHOBOS_K275_DLR_V02.BDS](https://naif.jpl.nasa.gov/pub/naif/ROSETTA/kernels/dsk/PHOBOS_K275_DLR_V02.BDS) |
+| Deimos | P. Thomas, Viking Orbiter imagery, [DEIMOS_K005_THO_V01.BDS](https://naif.jpl.nasa.gov/pub/naif/ROSETTA/kernels/dsk/DEIMOS_K005_THO_V01.BDS) |
+| Vesta | Dawn Gravity Team, [dawn_vesta_grv_icq0128_v1.bds](https://naif.jpl.nasa.gov/pub/naif/DAWN/kernels/dsk/dawn_vesta_grv_icq0128_v1.bds) |
+| Eros | R. W. Gaskell (2008), NASA PDS NEAR-A-MSI-5-EROSSHAPE-V1.0, [64q DSK](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/dsk/asteroids/eros/near-a-msi-5-erosshape-v1_0_64q.bds) |
+| Bennu | NASA 3D Resources, [Asteroid 101955 Bennu printable STL](https://github.com/nasa/NASA-3D-Resources/tree/master/3D%20Printing/Asteroid%20101955%20Bennu) |
+| Ryugu | S. Watanabe et al. (2019), JAXA Hayabusa2, [DARTS 49k SfM model](https://data.darts.isas.jaxa.jp/pub/hayabusa2/paper/Watanabe_2019/SHAPE_SFM_49k_v20180804.obj) |
+| Itokawa | R. Gaskell et al. (2008), Hayabusa, NASA PDS HAY-A-AMICA-5-ITOKAWASHAPE-V1.0, [64q DSK](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/dsk/asteroids/itokawa/hay_a_amica_5_itokawashape_v1_0_64q.bds) |
+| 67P | Rosetta OSIRIS, T. Barnes and T. Farnham (eds.), NASA PDS and ESA PSA RO-C-OSINAC/OSIWAC-5-67P-SHAPE-V1.0, [ROS_CG_K024_OMSDLAM_N_V1.BDS](https://naif.jpl.nasa.gov/pub/naif/ROSETTA/kernels/dsk/ROS_CG_K024_OMSDLAM_N_V1.BDS) |
+
+The DSK meshes were extracted with SpiceyPy. Blender 4.3 centered, normalized
+and simplified the geometry and added illustrative vertex colors. glTF Transform
+applied Draco compression. The app exaggerates sizes for legibility. Surface
+colors, spin axes and illumination are illustrative. Orbital elements for the
+new targets come from [JPL SBDB](https://ssd-api.jpl.nasa.gov/doc/sbdb.html).
+The simulation uses fixed Keplerian elements and the existing simplified comet
+orbit orientation. Positions are educational approximations.
+
 ## Existing textures and provenance limits
 
 The previous attribution file described an October 2025 JPEG download set, not

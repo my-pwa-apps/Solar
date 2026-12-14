@@ -11,6 +11,7 @@ An immersive, educational Progressive Web App for exploring our Solar System in 
 ### Comprehensive Solar System
 - All 8 planets with self-hosted photographic, processed or illustrative textures; see [asset credits](ATTRIBUTION.md) for provenance limits
 - Major moons (Moon, Io, Europa, Ganymede, Titan, and more)
+- Select Phobos, Deimos, Vesta, Eros, Bennu, Ryugu, Itokawa or 67P in the object menu to inspect a detailed [shape model](ATTRIBUTION.md#small-body-models-in-32).
 - Asteroid Belt and Kuiper Belt
 - Comets with dynamic tails
 - Distant stars, nebulae, and galaxies
@@ -63,6 +64,8 @@ An immersive, educational Progressive Web App for exploring our Solar System in 
 - ✅ **Same-origin CSP**; GitHub Pages does not provide configurable HTTP security headers through HTML meta tags
 
 ### Asset and device budgets
+
+The eight small-body models total 783 KiB and are cached for offline use. Only the selected shape is decoded, with up to 18,000 triangles and one draw call. Changing targets restores the lightweight mesh and releases the previous detail. Failed downloads leave the fallback visible.
 
 - Higher-quality devices select the existing Earth 2K map and upgraded Mars 2K map.
 - NASA's updated Moon color map is available at 1K/2K. Io and Ganymede now have real 1K mobile and 2K higher-quality tiers instead of unconditional 4K images.

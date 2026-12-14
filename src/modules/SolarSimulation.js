@@ -78,8 +78,8 @@ export class SolarSimulation {
             data.eccentricity || 0,
             data.angle,
             ((data.inclination || 0) * Math.PI) / 180,
-            0,
-            0,
+            data.ascendingNode || 0,
+            data.periapsis || 0,
             comet.position
         );
     }
@@ -88,6 +88,7 @@ export class SolarSimulation {
         const bodies = new Set([
             ...Object.values(this.system.planets || {}),
             ...Object.values(this.system.moons || {}),
+            ...(this.system.asteroids || []),
             ...(this.system.comets || [])
         ]);
         const phases = [];
@@ -114,7 +115,7 @@ export class SolarSimulation {
                 this._setPlanetPosition(body);
             } else if (data.type === 'moon') {
                 this._updateMoonPosition(body);
-            } else if (data.isComet) {
+            } else if (data.isComet || data.type === 'asteroid') {
                 this._setCometPosition(body);
             } else if (data.type === 'exoplanet') {
                 this.system.updateExoplanetPosition(body);
@@ -310,9 +311,9 @@ export class SolarSimulation {
             this._updateMoonPosition(moon);
         });
 
-        // Date-seed comet orbital phases (deterministic by JD, not random startup state)
-        if (this.system.comets) {
-            this.system.comets.forEach((comet) => {
+        // Seed both families of small bodies from their perihelion epochs.
+        for (const bodies of [this.system.asteroids, this.system.comets]) {
+            bodies?.forEach((comet) => {
                 const userData = comet?.userData;
                 if (!userData) return;
 
@@ -330,6 +331,7 @@ export class SolarSimulation {
                 userData.angle = e > 1e-6 ? this._meanToTrueAnomaly(meanAnomaly, e) : meanAnomaly;
 
                 this._setCometPosition(comet);
+                if (userData.spin) comet.rotation.y = (daysSinceJ2000 * 24 / userData.spin % 1) * TWO_PI;
             });
         }
 
@@ -651,6 +653,14 @@ export class SolarSimulation {
                 lbl.visible = dSq < maxDSq;
             }
         }
+
+        this.system.asteroids?.forEach(body => {
+            const data = body.userData;
+            data.meanAnomaly += this._motionRate(data.speed) * orbitalSpeed * deltaTime;
+            data.angle = this._meanToTrueAnomaly(data.meanAnomaly, data.eccentricity);
+            this._setCometPosition(body);
+            body.rotation.y += this._motionRate(2 * Math.PI / (3600 * data.spin), 'rotation') * rotationSpeed * deltaTime;
+        });
 
         // Update comets with elliptical orbits — Kepler's 2nd law
         if (this.system.comets) {

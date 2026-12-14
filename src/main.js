@@ -3,7 +3,7 @@
 // Main Application Entry Point
 // ===========================
 import * as THREE from 'three';
-import './i18n.js?v=3.1.0';
+import './i18n.js?v=3.2.0';
 
 // Import all modules
 import { DEBUG, CONFIG, IS_MOBILE, APP_VERSION } from './modules/utils.js';
@@ -146,6 +146,7 @@ const _NAV_SEARCH_PATTERNS = [
  'kepler-186-star':  ['kepler186Star'],
  }},
  { prefix: '', array: 'comets', patterns: {
+ '67p': ['67P/Churyumov–Gerasimenko'],
  'halley':       ["Halley's Comet"],
  'hale-bopp':    ["Hale-Bopp", "Comet Hale-Bopp"],
  'hyakutake':    ["Hyakutake", "Comet Hyakutake"],
@@ -992,6 +993,9 @@ class App {
  if (this._navigationMap[value]) {
  return this._navigationMap[value]();
  }
+
+ const asteroid = this.solarSystemModule.asteroids?.find(body => body.userData.id === value);
+ if (asteroid) return asteroid;
 
  // Pattern-based lookups use the module-level _NAV_SEARCH_PATTERNS constant.
  for (const category of _NAV_SEARCH_PATTERNS) {

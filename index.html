@@ -26,10 +26,10 @@
     </script>
 
     <!-- Capture beforeinstallprompt early, before heavy module scripts load -->
-    <script src="./src/bootstrap/installPromptCapture.js?v=3.1.0"></script>
+    <script src="./src/bootstrap/installPromptCapture.js?v=3.2.0"></script>
 
     <!-- Language Detection - Must load first -->
-    <link id="pwa-manifest" rel="manifest" href="./manifest.json?v=3.1.0" crossorigin="use-credentials">
+    <link id="pwa-manifest" rel="manifest" href="./manifest.json?v=3.2.0" crossorigin="use-credentials">
     
     <!-- Primary Meta Tags -->
     <title>Space Voyage - Interactive 3D Solar System & VR Experience</title>
@@ -94,13 +94,13 @@
     <link rel="icon" type="image/png" sizes="44x44" href="./icons/windows11/Square44x44Logo.altform-unplated_targetsize-44.png">
     
     <!-- Preload critical resources -->
-    <link rel="modulepreload" href="./src/i18n.js?v=3.1.0">
-    <link rel="preload" href="./src/styles/main.css?v=3.1.0" as="style">
-    <link rel="preload" href="./src/styles/ui.css?v=3.1.0" as="style">
+    <link rel="modulepreload" href="./src/i18n.js?v=3.2.0">
+    <link rel="preload" href="./src/styles/main.css?v=3.2.0" as="style">
+    <link rel="preload" href="./src/styles/ui.css?v=3.2.0" as="style">
     
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="./src/styles/main.css?v=3.1.0">
-    <link rel="stylesheet" href="./src/styles/ui.css?v=3.1.0">
+    <link rel="stylesheet" href="./src/styles/main.css?v=3.2.0">
+    <link rel="stylesheet" href="./src/styles/ui.css?v=3.2.0">
     
 </head>
 <body>
@@ -186,7 +186,15 @@
                         <option value="heliopause" data-i18n="heliopause">Heliopause</option>
                         <option value="oort-cloud" data-i18n="oortCloud">Oort Cloud</option>
                     </optgroup>
+                    <optgroup label="Asteroids" data-i18n="asteroids">
+                        <option value="vesta">Vesta</option>
+                        <option value="eros">Eros</option>
+                        <option value="bennu">Bennu</option>
+                        <option value="ryugu">Ryugu</option>
+                        <option value="itokawa">Itokawa</option>
+                    </optgroup>
                     <optgroup label="Comets" data-i18n="comets">
+                        <option value="67p">67P/Churyumov–Gerasimenko</option>
                         <option value="halley" data-i18n="halley">Halley's Comet</option>
                         <option value="hale-bopp" data-i18n="haleBopp">Hale-Bopp</option>
                         <option value="hyakutake" data-i18n="hyakutake">Hyakutake</option>
@@ -490,9 +498,9 @@
         </div>
     </div>
     <!-- Main Application Script with cache buster -->
-    <script type="module" src="./src/bootstrap/startApp.js?v=3.1.0"></script>
+    <script type="module" src="./src/bootstrap/startApp.js?v=3.2.0"></script>
     
     <!-- Initialize Modules -->
-    <script type="module" src="./src/bootstrap/initManagers.js?v=3.1.0"></script>
+    <script type="module" src="./src/bootstrap/initManagers.js?v=3.2.0"></script>
 </body>
 </html>

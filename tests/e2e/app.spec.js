@@ -2275,3 +2275,49 @@ test('UTC timeline previews a leap day and commits without changing speed', asyn
   await expect(date).toBeVisible();
   expect(issues).toEqual([]);
 });
+
+test.describe('small-body models', () => {
+  test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+
+  test('small bodies retain their pickable roots, physical dimensions and orbital phases', async ({ page }) => {
+    await openApp(page);
+    const results = await page.evaluate(async () => {
+      const { sceneManager, solarSystemModule: solar } = window.app;
+      sceneManager.renderer.setAnimationLoop(null);
+      const ids = ['phobos', 'deimos', 'vesta', 'eros', 'bennu', 'ryugu', 'itokawa', '67p'];
+      const results = [];
+      const find = id => window.app.findObjectByNavigationValue(id);
+      for (const id of ids) {
+        const body = find(id);
+        const mesh = body.userData.isComet ? body.getObjectByName('nucleus') : body;
+        const fallback = mesh.geometry;
+        solar.focusOnObject(body, sceneManager.camera, sceneManager.controls);
+        await solar.smallBodyDetail.current.promise;
+        const geometry = mesh.geometry;
+        geometry.computeBoundingSphere();
+        const radius = body.userData.actualSize || body.userData.radius;
+        const info = solar.getObjectInfo(body);
+        const loaded = geometry !== fallback && geometry.hasAttribute('color')
+          && Math.abs(geometry.boundingSphere.radius / radius - 1) < 0.02;
+        solar.smallBodyDetail.clear();
+        results.push({
+          id, loaded, restored: mesh.geometry === fallback,
+          listed: !!document.querySelector('#object-dropdown option[value="' + id + '"]'),
+          pickable: solar.pickableObjects.includes(body),
+          described: info.description.length > 20 && !!info.size
+        });
+      }
+      const eros = find('eros');
+      const data = eros.userData;
+      solar.seekToJulianDate(data.perihelionJD);
+      const near = eros.position.length();
+      solar.seekToJulianDate(data.perihelionJD + data.orbitalPeriod / 2);
+      const far = eros.position.length();
+      return { results, ratio: far / near, expected: (1 + data.eccentricity) / (1 - data.eccentricity) };
+    });
+    expect(results.ratio).toBeCloseTo(results.expected, 5);
+    for (const item of results.results) {
+      expect(item, item.id).toMatchObject({ loaded: true, restored: true, listed: true, pickable: true, described: true });
+    }
+  });
+});

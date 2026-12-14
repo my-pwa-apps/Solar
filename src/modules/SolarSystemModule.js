@@ -9,6 +9,7 @@ import { CONFIG, DEBUG, IS_MOBILE, IS_LOW_POWER, prefersReducedMotion, MaterialF
 import { ASTRONOMICAL_DATA, SCIENTIFIC_ORBITAL_PERIODS, SCIENTIFIC_MOON_ORBITAL_PERIODS, SCIENTIFIC_ORBITAL_ELEMENTS, SCIENTIFIC_MOON_ORBITAL_ELEMENTS, PLANET_ELEMENTS_J2000 } from './solarSystemData.js';
 import { PlanetTextures } from './PlanetTextures.js';
 import { PlanetFactory } from './PlanetFactory.js';
+import { SmallBodyDetail, createAsteroids, scaleAsteroids } from './SmallBodies.js';
 import { SolarSimulation } from './SolarSimulation.js';
 import { safeGetItem, safeSetItem } from './storage.js';
 
@@ -179,6 +180,8 @@ export class SolarSystemModule {
  this.focusedObject = null;
  this.nebulae = [];
  this.galaxies = [];
+ this.asteroids = [];
+ this.smallBodyDetail = new SmallBodyDetail();
  this.comets = [];
  this.cometOrbits = [];
  this.exoplanetOrbits = [];
@@ -3964,6 +3967,7 @@ export class SolarSystemModule {
  }
 
  createComets(scene) {
+ createAsteroids(this, scene);
  // Create comets with REALISTIC sizes (typically 1-60 km)
  // All comets rendered with hyperrealistic nucleus, coma, and dual tails
  this.comets = [];
@@ -3992,7 +3996,11 @@ export class SolarSystemModule {
  { name: 'Comet Encke', distance: 385, eccentricity: 0.847, inclination: 11.8, speed: 0.035, size: 0.0018, description: t('descEncke'), orbitalPeriod: 1205, perihelionJD: 2460240.5 },
  // Swift-Tuttle: perihelion Dec 12, 1992 (JD 2448967.5); period 133.3 yr = 48680 d
  // Inclination 113.4° = retrograde (source of Perseid meteor shower)
- { name: 'Comet Swift-Tuttle', distance: 2570, eccentricity: 0.963, inclination: 113.4, speed: 0.018, size: 0.003, description: t('descSwiftTuttle'), orbitalPeriod: 48680, perihelionJD: 2448967.5 }
+ { name: 'Comet Swift-Tuttle', distance: 2570, eccentricity: 0.963, inclination: 113.4, speed: 0.018, size: 0.003, description: t('descSwiftTuttle'), orbitalPeriod: 48680, perihelionJD: 2448967.5 },
+ // 67P has a magnified nucleus for close inspection. Keep its coma at overview scale.
+ { id: '67p', name: '67P/Churyumov–Gerasimenko', distance: 3.462249 * (this.realisticScale ? 150 : 51),
+ eccentricity: 0.640908, inclination: 7.040295, size: 0.085, description: t('desc67P'),
+ orbitalPeriod: 2353.076068, perihelionJD: 2457247.588658 }
  ];
 
  // Shared coma textures — created once, reused for all comets.
@@ -4052,7 +4060,10 @@ export class SolarSystemModule {
  });
  
  const nucleus = new THREE.Mesh(nucleusGeometry, nucleusMaterial);
+ nucleus.name = 'nucleus';
  cometGroup.add(nucleus);
+
+ if (cometData.id !== '67p') {
  
  // Surface ice patches (bright spots) - MORE realistic distribution
  for (let i = 0; i < 15; i++) {
@@ -4102,9 +4113,10 @@ export class SolarSystemModule {
  }
  jets.computeBoundingSphere();
  cometGroup.add(jets);
+ }
  
  // Visual radius: visible in solar-system overview but not planet-sized (real coma ~100,000 km)
- const visualRadius = Math.max(cometData.size * 400, 1.0);
+ const visualRadius = cometData.id === '67p' ? 1.1 : Math.max(cometData.size * 400, 1.0);
 
  // ===== REALISTIC COMA: layered smooth sprite halos =====
  // Sprites always face the camera (no polygon edges) and use pre-built
@@ -4128,6 +4140,10 @@ export class SolarSystemModule {
  }));
  outerComa.scale.set(visualRadius * 3.5, visualRadius * 3.5, 1);
  cometGroup.add(outerComa);
+ if (cometData.id === '67p') {
+ innerComa.material.opacity = 0.14;
+ outerComa.material.opacity = 0.22;
+ }
  
  // ===== SPECTACULAR DUST TAIL =====
  // Curved, broad, golden-yellow with turbulent structure
@@ -4237,6 +4253,8 @@ export class SolarSystemModule {
  const safeEccentricity = Math.min(cometData.eccentricity, 1 - MIN_PERIHELION / cometData.distance);
 
  cometGroup.userData = {
+ id: cometData.id,
+ translationKey: cometData.id === '67p' ? '67P' : undefined,
  name: cometData.name,
  type: 'comet',
  radius: visualRadius, // Use visual coma radius for zoom/label sizing
@@ -4252,7 +4270,7 @@ export class SolarSystemModule {
  orbitalPeriod: cometData.orbitalPeriod,
  perihelionJD: cometData.perihelionJD || null, // Real perihelion epoch (JD) for date-accurate phase
  description: cometData.description,
- realSize: '1-60 km nucleus',
+ realSize: cometData.id === '67p' ? '4.3 × 2.6 × 2.1 km' : '1-60 km nucleus',
  funFact: t('funFactComets'),
  dustTail: dustTail,
  ionTail: ionTail,
@@ -6183,6 +6201,8 @@ createHyperrealisticHubble(satData) {
  this._resourceGeneration++;
  this._focusTransitionToken++;
  this._clearSpacecraftModels();
+ this.smallBodyDetail.clear();
+ this.asteroids = [];
  const roots = new Set([
  ...this.objects, ...this.orbits, ...this.cometOrbits, ...this.galaxies,
  ...this.exoplanetOrbits.map(orbit => orbit.mesh),
@@ -6416,6 +6436,7 @@ createHyperrealisticHubble(satData) {
  // Update spacecraft positions
  this.updateSpacecraftPositions();
 
+ scaleAsteroids(this);
  // Update comet positions
  this.updateCometPositions();
  
@@ -6744,7 +6765,9 @@ createHyperrealisticHubble(satData) {
  const userData = comet.userData;
  if (!userData || !userData.name) return;
  
- const newDistance = cometScaleFactors[userData.name];
+ const newDistance = userData.id === '67p'
+ ? 3.462249 * (this.realisticScale ? 150 : 51)
+ : cometScaleFactors[userData.name];
  if (newDistance !== undefined) {
  // Update stored distance (semi-major axis)
  userData.distance = newDistance;
@@ -7015,6 +7038,7 @@ createHyperrealisticHubble(satData) {
 
  const previousFocusedObject = this.focusedObject;
  this._loadSpacecraftModel(object);
+ this.smallBodyDetail.select(object);
  
  if (DEBUG.enabled) {
  console.log(` [Focus] Focusing on: ${object.userData.name}, type: ${object.userData.type}, isComet: ${object.userData.isComet}`);
@@ -7082,6 +7106,8 @@ let actualRadius;
  } else if (userData.isSpacecraft) {
  // Other spacecraft: moderate zoom
  distance = Math.max(actualRadius * 8, 3);
+ } else if (userData.type === 'asteroid' || userData.id === '67p') {
+ distance = actualRadius * 5;
  } else if (userData.isComet) {
  // Comets: zoom to see nucleus, coma, and LONG tails
  // Comets have tiny nucleus (0.0008-0.005) but tails extend 30-100+ units
@@ -7172,7 +7198,7 @@ let actualRadius;
      this.cameraCoRotateMode = true;
      const objectType = userData.isSpacecraft ? 'spacecraft' : userData.type || 'orbiter';
      if (DEBUG.enabled) console.log(` Orbital tracking enabled for ${object.userData.name} (${objectType})`);
- } else if (userData.type === 'planet' || userData.type === 'DwarfPlanet' || userData.type === 'exoplanet' || userData.isPlanet || userData.trajectory) {
+ } else if (userData.type === 'planet' || userData.type === 'DwarfPlanet' || userData.type === 'exoplanet' || userData.type === 'asteroid' || userData.isPlanet || userData.trajectory) {
      // Planets and dwarf planets orbiting the sun: traditional follow
      // isOrbiter is false — handle explicitly so camera tracks the orbit)
      this.cameraFollowMode = true;
@@ -7442,8 +7468,9 @@ let actualRadius;
      }
  } else if (userData.type === 'asteroid') {
      // Asteroids: Close dramatic angle to show irregular shape
-     const angle = Math.random() * Math.PI * 2;
-     const elevation = 0.3 + Math.random() * 0.2; // Lower angle (0.3-0.5) for drama
+     // Approach from the sunlit side so relief is visible on selection.
+     const angle = Math.atan2(-targetPosition.z, -targetPosition.x) + 0.65;
+     const elevation = 0.4;
      endPos = new THREE.Vector3(
          targetPosition.x + Math.cos(angle) * distance * 0.8,
          targetPosition.y + distance * elevation,
@@ -7827,6 +7854,7 @@ let actualRadius;
  if (this.sun) {
  createLabel(this.sun, ' Sun');
  }
+ this.asteroids.forEach(body => createLabel(body, body.userData.name));
  
  // Add labels to planets
  Object.entries(this.planets).forEach(([name, planet]) => {
