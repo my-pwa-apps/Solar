@@ -384,7 +384,7 @@ test('preserves labels, belt distributions and rendering optimizations', async (
 
     const jetInstances = solar.comets.map(comet => {
       const jets = comet.children.find(child => child.isInstancedMesh);
-      return jets?.count;
+      return jets?.count ?? 0;
     });
     const comet = solar.comets[0];
     const jets = comet.children.find(child => child.isInstancedMesh);
@@ -514,7 +514,7 @@ test('preserves labels, belt distributions and rendering optimizations', async (
     let disposedJets = 0;
     solar.comets.forEach(item => {
       item.children.find(child => child.isInstancedMesh)
-        .addEventListener('dispose', () => { disposedJets++; });
+        ?.addEventListener('dispose', () => { disposedJets++; });
     });
     solar.cleanup(sceneManager.scene);
     return {
@@ -537,7 +537,7 @@ test('preserves labels, belt distributions and rendering optimizations', async (
       expect(result.restored[cloud][i]).toBeCloseTo(result.original[cloud][i], 2);
     }
   }
-  expect(result.jetInstances).toEqual([5, 5, 5, 5, 5, 5]);
+  expect(result.jetInstances).toEqual([5, 5, 5, 5, 5, 5, 0]);
   expect(result.jetHit).toBe(true);
   expect(result.disposedJets).toBe(6);
   expect(result.galaxiesCulled).toBe(true);
