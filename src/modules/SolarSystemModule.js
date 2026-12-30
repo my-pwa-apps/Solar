@@ -12,6 +12,8 @@ import { PlanetFactory } from './PlanetFactory.js';
 import { SmallBodyDetail, createAsteroids, scaleAsteroids } from './SmallBodies.js';
 import { SolarSimulation } from './SolarSimulation.js';
 import { safeGetItem, safeSetItem } from './storage.js';
+import { StarMap } from './StarMap.js';
+import { addBeltRocks } from './BeltRocks.js';
 
 // i18n.js initializes before app startup and exposes translations through window.t
 // Late-binding: always delegate to window.t at call time (not captured at import time)
@@ -64,6 +66,27 @@ const SIZE_PHRASES = [
  ['m tall', 'sizeTall'], ['m wide', 'sizeWide'], ['piano-sized', 'sizePiano']
 ];
 
+const DISTANCE_PHRASES = [
+ ['Hundreds to thousands of light-years', 'distanceHundredsLy'],
+ ['100s to 1000s of light-years', 'distanceHundredsLy'],
+ ['Thousands of light-years', 'distanceThousandsLy'],
+ ['Millions of light-years', 'distanceMillionsLy'],
+ ['(40 trillion km!)', 'distanceProximaKm'],
+ ['light-years', 'lightYears']
+];
+
+function formatDecimal(value, digits = 2) {
+ return new Intl.NumberFormat(document.documentElement.lang || 'en', {
+  minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false
+ }).format(value);
+}
+
+function localizedDistance(text) {
+ const locale = new Intl.NumberFormat(document.documentElement.lang || 'en', { maximumFractionDigits: 2 });
+ const numbered = text.replace(/\d+(,\d{3})*(\.\d+)?(?= light-years)/, number => locale.format(Number(number.replaceAll(',', ''))));
+ return DISTANCE_PHRASES.reduce((value, [phrase, key]) => value.replace(phrase, t(key)), numbered);
+}
+
 function localizedSize(userData) {
  const diameter = userData.type === 'moon' && MOON_DIAMETERS_KM[userData.id];
  if (diameter) return t('sizeApproxDiameter').replace('{value}', new Intl.NumberFormat(document.documentElement.lang).format(diameter));
@@ -85,6 +108,39 @@ function createSizedPoints(geometry, material) {
  };
  material.customProgramCacheKey = () => 'per-particle-size';
  return new THREE.Points(geometry, material);
+}
+
+// WebGL points rasterise as squares; clip stars, belts and tails to discs.
+function makePointsRound(root) {
+ root.traverse(object => {
+ const material = object.isPoints && object.material;
+ if (!material?.isPointsMaterial || material.userData.round) return;
+ const compile = material.onBeforeCompile;
+ const cacheKey = material.customProgramCacheKey;
+ material.onBeforeCompile = (shader, renderer) => {
+ compile.call(material, shader, renderer);
+ shader.fragmentShader = shader.fragmentShader.replace(
+ '#include <clipping_planes_fragment>',
+ '#include <clipping_planes_fragment>\n\tif (length(gl_PointCoord - 0.5) > 0.5) discard;'
+ );
+ };
+ material.customProgramCacheKey = () => `${cacheKey.call(material)}|round`;
+ material.userData.round = true;
+ material.needsUpdate = true;
+ });
+}
+
+const _comaWorld = new THREE.Vector3();
+const _comaCamera = new THREE.Vector3();
+
+// Thin the coma when the camera is inside it, so the nucleus is not lost in grey haze.
+function fadeComaNearCamera(sprite, radius) {
+ const baseOpacity = sprite.material.opacity;
+ sprite.onBeforeRender = (_renderer, _scene, camera) => {
+ const distance = _comaCamera.setFromMatrixPosition(camera.matrixWorld)
+ .distanceTo(_comaWorld.setFromMatrixPosition(sprite.matrixWorld));
+ sprite.material.opacity = baseOpacity * THREE.MathUtils.clamp(distance / (radius * 3), 0.15, 1);
+ };
 }
 
 function indexPointCloud(points) {
@@ -198,7 +254,6 @@ export class SolarSystemModule {
  perpendicularVector: new THREE.Vector3(),
  earthPos: new THREE.Vector3(),
  issDirection: new THREE.Vector3(),
- moonDirection: new THREE.Vector3(),
  sunPosition: new THREE.Vector3(),
  cometToSunDir: new THREE.Vector3(),
  rightVector: new THREE.Vector3(),
@@ -281,6 +336,10 @@ export class SolarSystemModule {
  this._vrSpacecraftModelsActive = false;
  this._spacecraftModelAssets = new Map();
  this._spacecraftModelGeneration = 0;
+ this.starMapEnabled = safeGetItem('space_voyage_star_map') === 'true';
+ this.starMap = null;
+ this._starMapLoading = null;
+ this._scene = null;
 
  // Frame counters for throttled animations (initialised here, not lazily in update)
  this._starTwinkleFrame = 0;
@@ -366,6 +425,9 @@ export class SolarSystemModule {
  ? new Date((this.simulatedJD - 2440587.5) * 86400000)
  : new Date();
  this.initPositionsToDate(initialDate);
+ makePointsRound(scene);
+ this._scene = scene;
+ if (this.starMapEnabled) this._applyStarMap();
 
  // Signal that loading is complete
  if (window.app && typeof window.app.startExperience === 'function') {
@@ -403,8 +465,8 @@ export class SolarSystemModule {
         
         // Sun lighting - PointLight from center with NO DECAY for realistic solar system lighting
  // In space, light doesn't decay with distance (inverse square law applies but over HUGE distances)
- // BALANCED: Reduced intensity to prevent washing out textures on sunny side
- const sunLight = new THREE.PointLight(0xFFFAE8, 9, 0, 0); // Warm white, reduced intensity (10→9)
+ // Intensity and tone-mapping exposure are balanced so bright icy bodies keep surface detail.
+ const sunLight = new THREE.PointLight(0xFFFAE8, 3.6, 0, 0);
  sunLight.name = 'sunLight';
  sunLight.position.set(0, 0, 0);
  sunLight.castShadow = false;
@@ -425,7 +487,7 @@ export class SolarSystemModule {
  this.sun.userData.ambientLight = ambientLight;
 
  if (DEBUG && DEBUG.enabled) {
- console.log(' Lighting: Sun 9 (warm white), Ambient 0.4, Tone mapping 1.2');
+ console.log(' Lighting: Sun 3.6 (warm white), Ambient 0.08, Tone mapping 1.05');
  }
 
  // Multi-layer corona for realistic glow — inner bright core fading to a wispy outer halo.
@@ -659,6 +721,7 @@ export class SolarSystemModule {
  
  const largeAsteroids = createSizedPoints(largeGeometry, largeMaterial);
  indexPointCloud(largeAsteroids);
+ addBeltRocks(largeAsteroids, { detail: 1, variants: 3 });
  asteroidBeltGroup.add(largeAsteroids);
  
  // Medium asteroids (more numerous, smaller)
@@ -700,6 +763,7 @@ export class SolarSystemModule {
  
  const mediumAsteroids = createSizedPoints(mediumGeometry, mediumMaterial);
  indexPointCloud(mediumAsteroids);
+ addBeltRocks(mediumAsteroids, { detail: 0, variants: 2 });
  asteroidBeltGroup.add(mediumAsteroids);
  
  // Dust and small debris (very numerous, creates density)
@@ -740,6 +804,7 @@ export class SolarSystemModule {
  
  const dust = createSizedPoints(dustGeometry, dustMaterial);
  indexPointCloud(dust);
+ addBeltRocks(dust, { detail: -1, radius: 0.6 });
  asteroidBeltGroup.add(dust);
  
  asteroidBeltGroup.userData = {
@@ -826,6 +891,7 @@ export class SolarSystemModule {
  
  const largeKBOs = createSizedPoints(largeKBOGeometry, largeKBOMaterial);
  indexPointCloud(largeKBOs);
+ addBeltRocks(largeKBOs, { detail: 1, variants: 3, fill: 0.2 });
  kuiperBeltGroup.add(largeKBOs);
  
  // Medium icy bodies (cubewanos, classical KBOs)
@@ -867,6 +933,7 @@ export class SolarSystemModule {
  
  const mediumKBOs = createSizedPoints(mediumKBOGeometry, mediumKBOMaterial);
  indexPointCloud(mediumKBOs);
+ addBeltRocks(mediumKBOs, { detail: 0, variants: 2, fill: 0.2 });
  kuiperBeltGroup.add(mediumKBOs);
  
  // Small icy debris and cometary nuclei
@@ -907,6 +974,7 @@ export class SolarSystemModule {
  
  const smallKBOs = createSizedPoints(smallKBOGeometry, smallKBOMaterial);
  indexPointCloud(smallKBOs);
+ addBeltRocks(smallKBOs, { detail: -1, radius: 0.6, fill: 0.2 });
  kuiperBeltGroup.add(smallKBOs);
  
  // Scattered disk objects (highly eccentric, distant)
@@ -947,6 +1015,7 @@ export class SolarSystemModule {
  
  const scatteredObjects = createSizedPoints(scatteredGeometry, scatteredMaterial);
  indexPointCloud(scatteredObjects);
+ addBeltRocks(scatteredObjects, { detail: 0, fill: 0.2 });
  kuiperBeltGroup.add(scatteredObjects);
  
  kuiperBeltGroup.userData = {
@@ -987,6 +1056,8 @@ export class SolarSystemModule {
 
  heliopauseMesh.userData = {
  name: t('heliopause'),
+ nameKey: 'heliopause',
+ translationKey: 'Heliopause',
  type: 'heliopause',
  description: t('descHeliopause'),
  funFact: t('funFactHeliopause'),
@@ -1343,15 +1414,10 @@ export class SolarSystemModule {
  const positions = new Float32Array(particleCount * 3);
  const colors = new Float32Array(particleCount * 3);
 
- // Match CoordinateUtils: x=−cos(dec)cos(ra), y=sin(dec), z=−cos(dec)sin(ra)
+ // Match the constellation and star map coordinates.
  const toCart = (raDeg, decDeg) => {
- const ra = raDeg * Math.PI / 180;
- const dec = decDeg * Math.PI / 180;
- return new THREE.Vector3(
- -Math.cos(dec) * Math.cos(ra),
- Math.sin(dec),
- -Math.cos(dec) * Math.sin(ra)
- ).normalize();
+ const p = CoordinateUtils.sphericalToCartesian(raDeg, decDeg, 1);
+ return new THREE.Vector3(p.x, p.y, p.z).normalize();
  };
 
  const galNormal = toCart(192.85, 27.13); // galactic north pole
@@ -1579,6 +1645,8 @@ export class SolarSystemModule {
 
  this.milkyWayDisc.userData = {
  name: t('milkyWayGalaxy'),
+ nameKey: 'milkyWayGalaxy',
+ translationKey: 'MilkyWay',
  type: 'milkyWay',
  radius: 25000, // Half of discSize (50000) at educational scale
  description: t('descMilkyWay'),
@@ -3199,6 +3267,12 @@ export class SolarSystemModule {
  largeMagellanicCloud:  t('funFactLargeMagellanicCloud'),
  smallMagellanicCloud:  t('funFactSmallMagellanicCloud'),
  })[galData.id] || t('funFactSombreroGalaxy'),
+ descKey: {
+ andromedaGalaxy: 'descAndromeda', whirlpoolGalaxy: 'descWhirlpool', sombreroGalaxy: 'descSombrero',
+ triangulumGalaxy: 'descTriangulum', pinwheelGalaxy: 'descPinwheel', sculptorGalaxy: 'descSculptor',
+ centaurusAGalaxy: 'descCentaurusA'
+ }[galData.id],
+ funFactKey: galData.id === 'centaurusAGalaxy' ? 'funFactCentaurusA' : undefined,
  basePosition: { x: position.x, y: position.y, z: position.z }
  };
  
@@ -3822,6 +3896,7 @@ export class SolarSystemModule {
  },
  {
  name: 'Kepler-452b',
+ translationKey: 'Kepler452b',
  hostStarPosition: { x: -9000, y: 2500, z: 8450 }, // Kepler-452
  orbitRadius: 45,
  orbitPeriodDays: 385, // 385-day year
@@ -3835,6 +3910,7 @@ export class SolarSystemModule {
  },
  {
  name: 'TRAPPIST-1e',
+ translationKey: 'Trappist1e',
  hostStarPosition: { x: 7000, y: -3000, z: -8950 }, // TRAPPIST-1
  orbitRadius: 35,
  orbitPeriodDays: 6.1, // 6.1-day year — very fast!
@@ -3848,6 +3924,7 @@ export class SolarSystemModule {
  },
  {
  name: 'Kepler-186f',
+ translationKey: 'Kepler186f',
  hostStarPosition: { x: -8000, y: -2000, z: 9450 }, // Kepler-186
  orbitRadius: 40,
  orbitPeriodDays: 130, // 130-day year
@@ -3942,6 +4019,7 @@ export class SolarSystemModule {
 
  planet.userData = {
  name: exoData.name,
+ translationKey: exoData.translationKey,
  type: 'exoplanet',
  description: exoData.description,
  distance: exoData.distance,
@@ -3981,22 +4059,22 @@ export class SolarSystemModule {
 
  // Halley: last perihelion Feb 9, 1986 (JD 2446470.5); next ~Jul 28, 2061 (JD 2473621.5)
  // Inclination 162.3° = retrograde, ~18° to ecliptic
- { name: 'Halley\'s Comet', distance: 1795, eccentricity: 0.967, inclination: 162.3, speed: 0.02, size: 0.002, description: t('descHalley'), orbitalPeriod: 27511, perihelionJD: 2446470.5 },
+ { name: 'Halley\'s Comet', nameKey: 'halley', translationKey: 'Halley', realSize: '15 × 8 km nucleus', distance: 1795, eccentricity: 0.967, inclination: 162.3, speed: 0.02, size: 0.002, description: t('descHalley'), orbitalPeriod: 27511, perihelionJD: 2446470.5 },
  // Hale-Bopp: perihelion Apr 1, 1997 (JD 2450538.0); period ~2520 yr
  // Inclination 89.4° = near-polar orbit
- { name: 'Comet Hale-Bopp', distance: 12820, eccentricity: 0.995, inclination: 89.4, speed: 0.015, size: 0.005, description: t('descHaleBopp'), orbitalPeriod: 925188, perihelionJD: 2450538.0 },
+ { name: 'Comet Hale-Bopp', nameKey: 'haleBopp', translationKey: 'HaleBopp', realSize: '≈ 60 km nucleus', distance: 12820, eccentricity: 0.995, inclination: 89.4, speed: 0.015, size: 0.005, description: t('descHaleBopp'), orbitalPeriod: 925188, perihelionJD: 2450538.0 },
  // Hyakutake: perihelion May 1, 1996 (JD 2450204.5); period ~70,000 yr (hyperbolic escapee)
  // Inclination 124.9° = retrograde
- { name: 'Comet Hyakutake', distance: 1540, eccentricity: 0.999, inclination: 124.9, speed: 0.022, size: 0.0015, description: t('descHyakutake'), orbitalPeriod: 25567500, perihelionJD: 2450204.5 },
+ { name: 'Comet Hyakutake', nameKey: 'hyakutake', translationKey: 'Hyakutake', realSize: '≈ 4 km nucleus', distance: 1540, eccentricity: 0.999, inclination: 124.9, speed: 0.022, size: 0.0015, description: t('descHyakutake'), orbitalPeriod: 25567500, perihelionJD: 2450204.5 },
  // Lovejoy (C/2011 W3): perihelion Dec 16, 2011 (JD 2455912.0); period ~622 yr
  // Inclination 134.1° = retrograde sungrazer
- { name: 'Comet Lovejoy', distance: 770, eccentricity: 0.998, inclination: 134.1, speed: 0.04, size: 0.0008, description: t('descLovejoy'), orbitalPeriod: 227185, perihelionJD: 2455912.0 },
+ { name: 'Comet Lovejoy', nameKey: 'lovejoy', translationKey: 'Lovejoy', realSize: '< 0.5 km nucleus', distance: 770, eccentricity: 0.998, inclination: 134.1, speed: 0.04, size: 0.0008, description: t('descLovejoy'), orbitalPeriod: 227185, perihelionJD: 2455912.0 },
  // Encke: most recent perihelion Oct 22, 2023 (JD 2460240.5); period 3.30 yr = 1205 d
  // Inclination 11.8° = low-inclination prograde
- { name: 'Comet Encke', distance: 385, eccentricity: 0.847, inclination: 11.8, speed: 0.035, size: 0.0018, description: t('descEncke'), orbitalPeriod: 1205, perihelionJD: 2460240.5 },
+ { name: 'Comet Encke', nameKey: 'encke', translationKey: 'Encke', realSize: '≈ 4.8 km nucleus', distance: 385, eccentricity: 0.847, inclination: 11.8, speed: 0.035, size: 0.0018, description: t('descEncke'), orbitalPeriod: 1205, perihelionJD: 2460240.5 },
  // Swift-Tuttle: perihelion Dec 12, 1992 (JD 2448967.5); period 133.3 yr = 48680 d
  // Inclination 113.4° = retrograde (source of Perseid meteor shower)
- { name: 'Comet Swift-Tuttle', distance: 2570, eccentricity: 0.963, inclination: 113.4, speed: 0.018, size: 0.003, description: t('descSwiftTuttle'), orbitalPeriod: 48680, perihelionJD: 2448967.5 },
+ { name: 'Comet Swift-Tuttle', nameKey: 'swiftTuttle', translationKey: 'SwiftTuttle', realSize: '≈ 26 km nucleus', distance: 2570, eccentricity: 0.963, inclination: 113.4, speed: 0.018, size: 0.003, description: t('descSwiftTuttle'), orbitalPeriod: 48680, perihelionJD: 2448967.5 },
  // 67P has a magnified nucleus for close inspection. Keep its coma at overview scale.
  { id: '67p', name: '67P/Churyumov–Gerasimenko', distance: 3.462249 * (this.realisticScale ? 150 : 51),
  eccentricity: 0.640908, inclination: 7.040295, size: 0.085, description: t('desc67P'),
@@ -4144,6 +4222,8 @@ export class SolarSystemModule {
  innerComa.material.opacity = 0.14;
  outerComa.material.opacity = 0.22;
  }
+ fadeComaNearCamera(innerComa, visualRadius);
+ fadeComaNearCamera(outerComa, visualRadius);
  
  // ===== SPECTACULAR DUST TAIL =====
  // Curved, broad, golden-yellow with turbulent structure
@@ -4254,7 +4334,9 @@ export class SolarSystemModule {
 
  cometGroup.userData = {
  id: cometData.id,
- translationKey: cometData.id === '67p' ? '67P' : undefined,
+ translationKey: cometData.id === '67p' ? '67P' : cometData.translationKey,
+ nameKey: cometData.nameKey,
+ funFactKey: 'funFactComets',
  name: cometData.name,
  type: 'comet',
  radius: visualRadius, // Use visual coma radius for zoom/label sizing
@@ -4270,7 +4352,7 @@ export class SolarSystemModule {
  orbitalPeriod: cometData.orbitalPeriod,
  perihelionJD: cometData.perihelionJD || null, // Real perihelion epoch (JD) for date-accurate phase
  description: cometData.description,
- realSize: cometData.id === '67p' ? '4.3 × 2.6 × 2.1 km' : '1-60 km nucleus',
+ realSize: cometData.id === '67p' ? '4.3 × 2.6 × 2.1 km' : cometData.realSize,
  funFact: t('funFactComets'),
  dustTail: dustTail,
  ionTail: ionTail,
@@ -5630,6 +5712,43 @@ createHyperrealisticHubble(satData) {
  else if (this.focusedObject) this._loadSpacecraftModel(this.focusedObject);
  }
 
+ setStarMapEnabled(enabled) {
+  this.starMapEnabled = Boolean(enabled);
+  safeSetItem('space_voyage_star_map', String(this.starMapEnabled));
+  return this._applyStarMap();
+ }
+
+ // Resolves to 'on', 'off' or 'failed'. Random stars stay visible until the map is ready.
+ _applyStarMap() {
+  if (!this.starMapEnabled) {
+   this.starMap?.dispose();
+   this.starMap = null;
+   this._starMapLoading = null;
+   this._setRandomStarsVisible(true);
+   return Promise.resolve('off');
+  }
+  if (!this._scene) return Promise.resolve('off'); // applied once init finishes
+  if (this._starMapLoading) return this._starMapLoading;
+  const starMap = this.starMap = new StarMap(this._scene);
+  this._starMapLoading = starMap.load().then(loaded => {
+   if (!loaded || this.starMap !== starMap) return 'off';
+   this._setRandomStarsVisible(false);
+   return 'on';
+  }, error => {
+   console.warn('[StarMap] Could not load the star map:', error);
+   if (this.starMap !== starMap) return 'off'; // superseded by a newer toggle
+   this.starMap = null;
+   this._starMapLoading = null;
+   return 'failed';
+  });
+  return this._starMapLoading;
+ }
+
+ _setRandomStarsVisible(visible) {
+  if (this.starfield) this.starfield.visible = visible;
+  if (this.milkyWay) this.milkyWay.visible = visible;
+ }
+
  setSpacecraftModelMode(mode) {
  if (!SPACECRAFT_MODEL_MODES.includes(mode)) throw new RangeError(`Unknown spacecraft model mode: ${mode}`);
  this.spacecraftModelMode = mode;
@@ -5699,6 +5818,15 @@ createHyperrealisticHubble(satData) {
  throw new Error(`Invalid spacecraft model bounds: ${url}`);
  }
  const model = new THREE.Group();
+ // Fast orbits put the shaded side in view; keep every imported model readable there.
+ gltf.scene.traverse(child => {
+  for (const material of [child.material].flat()) {
+   if (!material?.emissive || material.emissive.getHex() !== 0) continue;
+   material.emissiveMap = material.map;
+   material.emissive.copy(material.map ? new THREE.Color(0xffffff) : material.color);
+   material.emissiveIntensity = 0.18;
+  }
+ });
  gltf.scene.position.sub(sphere.center);
  model.add(gltf.scene);
  model.scale.setScalar(1 / sphere.radius);
@@ -6202,6 +6330,10 @@ createHyperrealisticHubble(satData) {
  this._focusTransitionToken++;
  this._clearSpacecraftModels();
  this.smallBodyDetail.clear();
+ this.starMap?.dispose();
+ this.starMap = null;
+ this._starMapLoading = null;
+ this._scene = null;
  this.asteroids = [];
  const roots = new Set([
  ...this.objects, ...this.orbits, ...this.cometOrbits, ...this.galaxies,
@@ -6610,6 +6742,7 @@ createHyperrealisticHubble(satData) {
  particleSystem.geometry.attributes.position.needsUpdate = true;
  particleSystem.geometry.computeBoundingSphere();
  particleSystem.userData.rebuildPickIndex?.();
+ particleSystem.userData.syncRocks?.();
  }
  });
  this.asteroidBelt.userData.realisticScale = this.realisticScale;
@@ -6647,6 +6780,7 @@ createHyperrealisticHubble(satData) {
  particleSystem.geometry.attributes.position.needsUpdate = true;
  particleSystem.geometry.computeBoundingSphere();
  particleSystem.userData.rebuildPickIndex?.();
+ particleSystem.userData.syncRocks?.();
  }
  });
  this.kuiperBelt.userData.realisticScale = this.realisticScale;
@@ -6957,18 +7091,18 @@ createHyperrealisticHubble(satData) {
  const translatedParent = (window.t && window.t(parentKey) !== parentKey) ? t(parentKey) : parentName;
  distanceText = `${t('orbitsParent')} ${translatedParent}`;
  } else if (typeof userData.distanceAU === 'number') {
- distanceText = `${userData.distanceAU.toFixed(2)} AU ${t('fromSun')}`;
+ distanceText = `${formatDecimal(userData.distanceAU)} ${t('unitAU')} ${t('fromSun')}`;
  } else if (userData.type === 'comet' && userData.orbitalPeriod > 0) {
  // Kepler's third law estimates the physical semimajor axis, independent of
  // the deliberately compressed and eccentricity-clamped rendered orbit.
  const axisAU = Math.pow(userData.orbitalPeriod / 365.25, 2 / 3);
- distanceText = `${axisAU.toFixed(2)} AU ${t('estimatedSemiMajorAxis')}`;
+ distanceText = `${formatDecimal(axisAU)} ${t('unitAU')} ${t('estimatedSemiMajorAxis')}`;
  } else if (typeof userData.semiMajorAxisAU === 'number') {
- distanceText = `${userData.semiMajorAxisAU.toFixed(2)} AU ${t('averageOrbitalDistance')}`;
+ distanceText = `${formatDecimal(userData.semiMajorAxisAU)} ${t('unitAU')} ${t('averageOrbitalDistance')}`;
  } else if (typeof userData.distance === 'number') {
- distanceText = `${userData.distance.toFixed(1)} ${t('scaledUnitsFromSun')}`;
+ distanceText = `${formatDecimal(userData.distance, 1)} ${t('scaledUnitsFromSun')}`;
  } else if (typeof userData.distance === 'string') {
- distanceText = userData.distance;
+ distanceText = localizedDistance(userData.distance);
  } else {
  distanceText = t('distanceVaries');
  }
@@ -6978,7 +7112,7 @@ createHyperrealisticHubble(satData) {
  // Build PascalCase key segment: lowercase ids like 'mercury' become 'Mercury',
  // multi-word names like 'Comet Encke' become 'CometEncke'.
  const keyName = userData.translationKey || (userData.name || '').replace(/(?:^|\s)(\S)/g, (_, c) => c.toUpperCase()).replace(/\s+/g, '');
- const descKey = 'desc' + keyName;
+ const descKey = userData.descKey || 'desc' + keyName;
  if (window.t && window.t(descKey) !== descKey) {
  description = t(descKey);
  }
@@ -7002,12 +7136,17 @@ createHyperrealisticHubble(satData) {
 
  // Add fun facts for kids (translated)
  if (userData.funFact) {
- const funFactKey = 'funFact' + keyName;
+ const funFactKey = userData.funFactKey || 'funFact' + keyName;
  let funFact = userData.funFact;
  if (window.t && window.t(funFactKey) !== funFactKey) {
  funFact = t(funFactKey);
  }
  info.funFact = funFact;
+ }
+
+ // Comets far from the Sun are inactive, so explain the missing tail.
+ if (userData.isComet && object.position.length() > 1000) {
+ info.description += `\n\n${t('cometDormant')}`;
  }
 
  // Add moon count for planets (translated)
@@ -7017,6 +7156,20 @@ createHyperrealisticHubble(satData) {
  }
 
  return info;
+ }
+
+ // Camera position on the lit side of a target (the Sun sits at the origin).
+ // Widens the angle when the straight approach would put the camera inside the Sun.
+ _sunlitCameraPosition(target, distance, yaw, elevation, out) {
+  const clearance = this.realisticScale ? 31 : 19;
+  for (let angle = yaw; ; angle += 0.2) {
+   out.set(-target.x, 0, -target.z);
+   if (out.lengthSq() < 1e-9) out.set(0, 0, 1);
+   out.normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, angle);
+   out.y = elevation;
+   out.normalize().multiplyScalar(distance).add(target);
+   if (angle >= 1.6 || out.length() >= clearance) return out;
+  }
  }
 
  focusOnObject(object, camera, controls) {
@@ -7076,8 +7229,8 @@ let actualRadius;
  // Individual star: zoom in close but not absurdly so
  distance = 120;
  } else if (userData.type === 'galaxy') {
- // Galaxies: Distant objects, zoom to appreciate structure
- distance = actualRadius * 4;
+ // The galaxy plane is 15x its radius; stand back far enough to see the whole disc.
+ distance = actualRadius * 11;
  } else if (userData.type === 'nebula') {
  // Nebulae: Clouds in space, zoom to show details
  distance = actualRadius * 3.5;
@@ -7089,10 +7242,9 @@ let actualRadius;
  // Distant spacecraft: zoom in close enough to see them clearly
  distance = Math.max(actualRadius * 10, 5);
  } else if (userData.isSpacecraft && userData.orbitPlanet) {
- // ISS and orbital satellites: Close enough to see details but not too close
- // For tiny objects like ISS (size ~0.03), position camera at reasonable distance (1.0 units minimum)
- distance = Math.max(actualRadius * 15, 1.0);
- if (DEBUG.enabled) console.log(` [Satellite Chase-Cam] Camera distance: ${distance.toFixed(2)} (${actualRadius.toFixed(3)} × 15, min 1.0) for ISS viewing`);
+ // Orbiting satellites are tiny: fit the camera to the model, not to a fixed floor.
+ distance = Math.max((userData.lod?.radius || actualRadius) * 4.5, 0.25);
+ if (DEBUG.enabled) console.log(` [Satellite Chase-Cam] Camera distance: ${distance.toFixed(2)} for ${userData.name}`);
  } else if (userData.type === 'moon' && userData.parentPlanet) {
  // Moons: View showing moon with parent planet visible in background.
  // Problem: moonOrbitDistance * 0.15 dominates for small moons like Enceladus
@@ -7109,10 +7261,8 @@ let actualRadius;
  } else if (userData.type === 'asteroid' || userData.id === '67p') {
  distance = actualRadius * 5;
  } else if (userData.isComet) {
- // Comets: zoom to see nucleus, coma, and LONG tails
- // Comets have tiny nucleus (0.0008-0.005) but tails extend 30-100+ units
- // Position camera far enough back to see the full spectacle
- distance = 80; // Fixed distance to capture nucleus + coma + full tails
+ // Active comets need room for long tails; dormant ones far from the Sun are framed on the coma.
+ distance = object.position.length() > 1000 ? (userData.visualRadius || 1) * 8 : 80;
  if (DEBUG.enabled) console.log(` [Comet] Camera distance: ${distance.toFixed(2)} for ${userData.name} (nucleus size: ${actualRadius.toFixed(4)})`);
  } else if (userData.type === 'DwarfPlanet') {
  // Dwarf planets: tiny radii (0.05-0.19) need much closer initial zoom
@@ -7198,12 +7348,15 @@ let actualRadius;
      this.cameraCoRotateMode = true;
      const objectType = userData.isSpacecraft ? 'spacecraft' : userData.type || 'orbiter';
      if (DEBUG.enabled) console.log(` Orbital tracking enabled for ${object.userData.name} (${objectType})`);
- } else if (userData.type === 'planet' || userData.type === 'DwarfPlanet' || userData.type === 'exoplanet' || userData.type === 'asteroid' || userData.isPlanet || userData.trajectory) {
-     // Planets and dwarf planets orbiting the sun: traditional follow
-     // isOrbiter is false — handle explicitly so camera tracks the orbit)
+ } else if (userData.type === 'planet' || userData.type === 'DwarfPlanet' || userData.type === 'asteroid' || userData.isPlanet) {
+     // Sun orbiters: turn with the orbit so the sunlit side stays in view.
+     this.cameraFollowMode = true;
+     this.cameraCoRotateMode = true;
+     if (DEBUG.enabled) console.log(` Sun-relative tracking enabled for ${object.userData.name}`);
+ } else if (userData.type === 'exoplanet' || userData.trajectory) {
      this.cameraFollowMode = true;
      this.cameraCoRotateMode = false;
-     if (DEBUG.enabled) console.log(` Traditional tracking enabled for planet ${object.userData.name}`);
+     if (DEBUG.enabled) console.log(` Traditional tracking enabled for ${object.userData.name}`);
  } else if (isOrbiter) {
      // Other orbiters (comets, etc.): traditional tracking
      this.cameraFollowMode = true;
@@ -7314,7 +7467,8 @@ let actualRadius;
      
      endPos = new THREE.Vector3().copy(targetPosition)
          .addScaledVector(perpendicularVector, sideOffset) // Move to the side
-         .addScaledVector(directionFromOrigin, -backOffset * 0.3); // Pull back slightly for viewing angle
+         // Galaxies sit at their full viewing distance so the disc is not a white blur.
+         .addScaledVector(directionFromOrigin, -backOffset * (userData.type === 'galaxy' ? 0.85 : 0.3));
      
      // Ensure camera is far from origin (outside solar system sphere of ~300 units)
      const distanceFromOrigin = endPos.length();
@@ -7340,11 +7494,12 @@ let actualRadius;
          // Position camera OUTSIDE the orbit, looking inward at both ISS and Earth
          // This ensures Earth is always visible as backdrop
          const cameraDistance = distance * 1.5; // Further out to see both
-         endPos = new THREE.Vector3(
-             targetPosition.x + issDirection.x * cameraDistance, // Outside the orbit
-             targetPosition.y + cameraDistance * 0.4, // Elevated view
-             targetPosition.z + issDirection.z * cameraDistance
-         );
+         // Lit side, but never inward toward the planet.
+         const toCamera = this._sunlitCameraPosition(targetPosition, 1, 0.5, 0.35, new THREE.Vector3())
+             .sub(targetPosition);
+         const outward = toCamera.dot(issDirection);
+         if (outward < 0.35) toCamera.addScaledVector(issDirection, 0.35 - outward).normalize();
+         endPos = new THREE.Vector3().copy(targetPosition).addScaledVector(toCamera, cameraDistance);
          
          controls.target.copy(targetPosition); // Look at ISS (Earth will be behind it)
      } else {
@@ -7358,84 +7513,34 @@ let actualRadius;
          controls.target.copy(targetPosition);
      }
  } else if (userData.isSpacecraft) {
-     // Other spacecraft without orbit: position camera at a fixed offset
-     endPos = new THREE.Vector3(
-         targetPosition.x,
-         targetPosition.y + distance * 0.3,
-         targetPosition.z + distance
-     );
+     // Other spacecraft without orbit: view from the Sun-facing side
+     endPos = this._sunlitCameraPosition(targetPosition, distance, 0.5, 0.3, new THREE.Vector3());
      controls.target.copy(targetPosition);
  } else if (userData.type === 'moon' && userData.parentPlanet) {
-     const parent = this.planets[userData.parentPlanet.toLowerCase()];
-     const radial = focusScratch.moonDirection;
-     if (parent) {
-         parent.getWorldPosition(focusScratch.earthPos);
-         radial.copy(targetPosition).sub(focusScratch.earthPos);
-     } else {
-         radial.set(0, 0, 1);
-     }
-     if (radial.lengthSq() < 1e-9) radial.set(0, 0, 1);
-     radial.normalize();
-     if (this.sun && (userData.id === 'phobos' || userData.id === 'deimos')) {
-         // Start on the illuminated side, at an angle that reveals surface relief.
-         const sunlight = this.sun.getWorldPosition(focusScratch.sunPosition).sub(targetPosition).normalize();
-         radial.set(-sunlight.z, 0, sunlight.x).normalize().multiplyScalar(0.7).add(sunlight).normalize();
-     }
-     endPos = new THREE.Vector3().copy(targetPosition).addScaledVector(radial, distance);
-     endPos.y += distance * 0.3;
+     endPos = this._sunlitCameraPosition(targetPosition, distance, 0.55, 0.3, new THREE.Vector3());
      controls.target.copy(targetPosition); // Look at moon
-     if (DEBUG.enabled) console.log(` [Moon Chase-Cam] Camera outside ${userData.name}'s orbit, distance=${distance.toFixed(3)}`);
- } else if (userData.type === 'planet' || userData.isPlanet) {
-     // Planets: Cinematic angles that showcase their features
+     if (DEBUG.enabled) console.log(` [Moon Chase-Cam] Sunlit view of ${userData.name}, distance=${distance.toFixed(3)}`);
+ } else if (userData.type === 'planet' || userData.isPlanet || userData.type === 'DwarfPlanet') {
+     // Planets: Cinematic angles that showcase their features, always mostly lit
      const planetName = (userData.id || userData.name).toLowerCase();
-     let angleOffset = 0;
-     let elevationFactor = 0.4;
+     let angleOffset = 0.6;
+     let elevationFactor = 0.35;
      let distanceMultiplier = 1.0;
      
-     // Customize camera angle per planet for best feature showcase
      if (planetName === 'saturn') {
-         // Saturn: View rings at a dramatic angle
-         elevationFactor = 0.25; // Lower angle to see rings better
-         angleOffset = Math.PI * 0.3; // 54 degrees for ring visibility
-         distanceMultiplier = 1.2; // Pull back a bit to see full ring system
-         if (DEBUG.enabled) console.log(` [Saturn] Ring showcase view`);
-     } else if (planetName === 'jupiter') {
-         // Jupiter: Slight elevation to show bands and Great Red Spot
          elevationFactor = 0.35;
-         angleOffset = Math.PI * 0.15; // 27 degrees
-         if (DEBUG.enabled) console.log(` [Jupiter] Band showcase view`);
-     } else if (planetName === 'mars') {
-         // Mars: Medium elevation to show polar caps
-         elevationFactor = 0.45;
-         angleOffset = Math.PI * 0.25; // 45 degrees
-         if (DEBUG.enabled) console.log(` [Mars] Polar cap view`);
-     } else if (planetName === 'earth') {
-         // Earth: Beautiful oblique angle
-         elevationFactor = 0.5;
-         angleOffset = Math.PI * 0.2; // 36 degrees
-         if (DEBUG.enabled) console.log(` [Earth] Oblique orbital view`);
+         angleOffset = 0.7;
+         distanceMultiplier = 1.2; // Pull back a bit to see full ring system
+     } else if (planetName === 'jupiter') {
+         elevationFactor = 0.25;
+         angleOffset = 0.45;
      } else if (planetName === 'venus' || planetName === 'mercury') {
-         // Inner planets: Higher elevation
-         elevationFactor = 0.55;
-         angleOffset = Math.PI * 0.3;
-         if (DEBUG.enabled) console.log(` [${planetName}] High angle view`);
-     } else if (planetName === 'uranus' || planetName === 'neptune') {
-         // Ice giants: Moderate angle with slight randomness
-         elevationFactor = 0.4 + Math.random() * 0.2;
-         angleOffset = Math.PI * 0.25;
-         if (DEBUG.enabled) console.log(` [${planetName}] Ice giant showcase`);
-     } else {
-         // Default planet view
          elevationFactor = 0.4;
-         angleOffset = Math.PI * 0.3;
+         angleOffset = 0.8;
      }
      
-     const adjustedDistance = distance * distanceMultiplier;
-     endPos = new THREE.Vector3(
-         targetPosition.x + Math.cos(angleOffset) * adjustedDistance,
-         targetPosition.y + adjustedDistance * elevationFactor,
-         targetPosition.z + Math.sin(angleOffset) * adjustedDistance
-     );
+     endPos = this._sunlitCameraPosition(targetPosition, distance * distanceMultiplier,
+         angleOffset, elevationFactor, new THREE.Vector3());
      controls.target.copy(targetPosition);
  } else if (userData.isComet) {
      // Comets: Chase camera positioned to see nucleus, coma, and spectacular tails
@@ -7542,9 +7647,7 @@ let actualRadius;
  // frame as the object moves, preventing a stale landing position.
  const isStaticTarget = (userData.type === 'constellation' || userData.type === 'galaxy' || userData.type === 'nebula' || userData.type === 'milkyWay');
  const endOffset = isStaticTarget ? null : new THREE.Vector3().copy(endPos).sub(targetPosition);
- const followParent = _desiredCoRotateMode
- ? (userData.isComet ? this.sun : this.planets[(userData.orbitPlanet || userData.parentPlanet || '').toLowerCase()])
- : null;
+ const followParent = _desiredCoRotateMode ? this._followParent(userData) : null;
  const initialRadial = followParent ? new THREE.Vector3() : null;
  const currentRadial = followParent ? new THREE.Vector3() : null;
  const followRotation = followParent ? new THREE.Quaternion() : null;
@@ -7732,6 +7835,12 @@ let actualRadius;
  }
  }
 
+ // Body whose direction the chase camera turns with.
+ _followParent(userData) {
+  if (userData.isComet || userData.isPlanet || ['planet', 'DwarfPlanet', 'asteroid'].includes(userData.type)) return this.sun;
+  return this.planets[(userData.orbitPlanet || userData.parentPlanet || '').toLowerCase()];
+ }
+
  updateCameraTracking(camera, controls) {
  if (!camera || !controls || window.app?.sceneManager?.renderer?.xr?.isPresenting) return;
  // Exit if no focused object or tracking disabled
@@ -7750,10 +7859,7 @@ let actualRadius;
  this._camRadialValid = false;
  }
 
- const parentKey = (userData.orbitPlanet || userData.parentPlanet || '').toLowerCase();
- const parent = this.cameraCoRotateMode
- ? (userData.isComet ? this.sun : this.planets[parentKey])
- : null;
+ const parent = this.cameraCoRotateMode ? this._followParent(userData) : null;
  if (parent) {
  parent.getWorldPosition(this._camParentPos);
  const radial = this._camRadial.copy(targetPosition).sub(this._camParentPos);

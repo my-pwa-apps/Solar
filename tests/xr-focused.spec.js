@@ -475,6 +475,39 @@ test('Quest Browser is classified as mobile before renderer settings are chosen'
   });
 });
 
+test('VR grip-inspect selects through the normal focus path and tracks the target', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
+  await page.goto('/?emulate-vr');
+  await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
+
+  const result = await page.evaluate(() => {
+    const app = window.app;
+    const sm = app.sceneManager;
+    const solar = app.solarSystemModule;
+    const vesta = app.findObjectByNavigationValue('vesta');
+    sm.teleportVRToObject(app.findObjectByNavigationValue('earth'));
+    const originals = [sm.renderer.xr.isPresenting, sm.renderer.xr.getSession, sm._vrRaycaster.intersectObjects, sm.vrUIPanel.visible];
+    sm.renderer.xr.isPresenting = true;
+    sm.renderer.xr.getSession = () => ({ inputSources: [{ gamepad: { buttons: [{ pressed: true }, { pressed: true }] } }] });
+    sm._vrRaycaster.intersectObjects = () => [{ object: vesta }];
+    sm.vrUIPanel.visible = false;
+    sm.onSelectStart(sm.controllers[0], 0);
+    const world = vesta.getWorldPosition(sm.dolly.position.clone());
+    const state = {
+      tracked: sm._vrTrackedObject === vesta,
+      focused: solar.focusedObject === vesta,
+      distance: sm.dolly.position.distanceTo(world) / (vesta.userData.radius || 1)
+    };
+    [sm.renderer.xr.isPresenting, sm.renderer.xr.getSession, sm._vrRaycaster.intersectObjects, sm.vrUIPanel.visible] = originals;
+    sm._vrTrackedObject = null;
+    return state;
+  });
+
+  expect(result.tracked).toBe(true);
+  expect(result.focused).toBe(true);
+  expect(result.distance).toBeCloseTo(2.5, 3);
+});
+
 test('VR near plane stays panel-safe and XR tracking follows moving targets', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
   await page.goto('/?emulate-vr');
@@ -608,7 +641,7 @@ test('VR menu keeps long notes readable and controller hits unambiguous in every
     const renderNotes = () => {
       captured = [];
       sm.drawVRMenu();
-      renderedNotes.push(...captured.filter(item => item.x === 380 && item.y >= 450).map(item => item.text));
+      renderedNotes.push(...captured.filter(item => item.x === sm._vrNotesOrigin.x && item.y >= sm._vrNotesOrigin.y).map(item => item.text));
     };
     renderNotes();
     const pageCount = sm._vrNotesPageCount;
@@ -691,7 +724,7 @@ test('VR menu keeps long notes readable and controller hits unambiguous in every
     for (const language of ['en', 'nl', 'fr', 'de', 'es', 'pt']) {
       const translations = (await import(`./src/locales/${language}.js`)).default;
       window.t = key => translations[key] || key;
-      for (const pageName of ['controls', 'navigate', 'info']) {
+      for (const pageName of ['home', 'controls', 'navigate', 'info', 'time', 'help']) {
         sm.vrNavState.currentPage = pageName;
         sm.vrNavState.currentCategory = 'craft';
         captured = [];
@@ -821,3 +854,115 @@ test('VR object details reuse formatted measurements and show orbital periods', 
   expect(info.orbitalPeriodDays).toBeGreaterThan(300);
   expect(info.rotationPeriodHours).toBeGreaterThan(0);
 });
+
+test('VR settings toggle the real star map and hovering highlights only one button', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
+  await page.goto('/?emulate-vr');
+  await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
+
+  await page.evaluate(() => {
+    const sm = window.app.sceneManager;
+    sm.vrNavState.currentPage = 'controls';
+    sm.drawVRMenu();
+    sm.handleVRAction(sm.vrButtons.find(button => button.action === 'starmap').action);
+  });
+  await page.waitForFunction(() => window.app.solarSystemModule.starMap?.mesh?.visible, null, { timeout: 60_000 });
+
+  const result = await page.evaluate(() => {
+    const sm = window.app.sceneManager;
+    const module = window.app.solarSystemModule;
+    sm.vrNavState.currentPage = 'home';
+    sm.drawVRMenu();
+    const craft = sm.vrButtons.filter(button => button.action === 'cat:craft');
+    const [sidebar] = craft;
+    const uv = { x: (sidebar.x + sidebar.w / 2) / sm.vrUICanvas.width, y: 1 - (sidebar.y + sidebar.h / 2) / sm.vrUICanvas.height };
+    const originalIntersect = sm._intersectVRMenu;
+    const originalPresenting = sm.renderer.xr.isPresenting;
+    const originalSession = sm.renderer.xr.getSession;
+    sm._intersectVRMenu = () => ({ uv, distance: 2 });
+    sm.renderer.xr.isPresenting = true;
+    sm.renderer.xr.getSession = () => ({ inputSources: [] });
+    sm.vrUIPanel.visible = true;
+    sm.controllers[0].userData.laserMesh.visible = true;
+    sm.lasersVisible = true;
+    sm.updateLaserPointers();
+    const hover = sm.vrHover && { action: sm.vrHover.action, x: sm.vrHover.x, y: sm.vrHover.y };
+    sm._intersectVRMenu = originalIntersect;
+    sm.renderer.xr.isPresenting = originalPresenting;
+    sm.renderer.xr.getSession = originalSession;
+    return {
+      hover,
+      expectedHover: { action: 'cat:craft', x: sidebar.x, y: sidebar.y },
+      craftButtons: craft.length,
+      randomStars: module.starfield.visible,
+      settingsChecked: document.getElementById('star-map-toggle').checked
+    };
+  });
+
+  expect(result.craftButtons).toBe(2);
+  expect(result.hover).toEqual(result.expectedHover);
+  expect(result.randomStars).toBe(false);
+  expect(result.settingsChecked).toBe(true);
+
+  // AR clears the background: the map hides and random stars take over.
+  await page.evaluate(() => { window.app.sceneManager.scene.background = null; });
+  await page.waitForFunction(() => {
+    const module = window.app.solarSystemModule;
+    return !module.starMap.mesh.visible && module.starfield.visible;
+  });
+});
+
+test('VR home, sidebar and cards open the matching destination list', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
+  await page.goto('/?emulate-vr');
+  await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
+
+  const results = await page.evaluate(() => {
+    const sm = window.app.sceneManager;
+    sm.vrNavState.currentPage = 'home';
+    sm.drawVRMenu();
+    const actions = [...new Set(sm.vrButtons.map(button => button.action).filter(action => action.startsWith('cat:')))];
+    return actions.map(action => {
+      sm.vrNavState.currentPage = 'home';
+      sm.handleVRAction(action);
+      sm.drawVRMenu();
+      const items = sm.getVRNavCatalog().find(category => category.id === action.slice(4)).items;
+      return {
+        action,
+        page: sm.vrNavState.currentPage,
+        listed: sm.vrButtons.some(button => button.action === `navigate-to:${items[0].id}`)
+      };
+    });
+  });
+
+  expect(results.length).toBe(7);
+  expect(results.filter(result => result.page !== 'navigate' || !result.listed)).toEqual([]);
+});
+
+test.describe('without a service worker', () => {
+  // Playwright routing cannot see requests made by a service worker.
+  test.use({ serviceWorkers: 'block' });
+
+  test('a failed star map download keeps random stars and unchecks the setting', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-chromium', 'Focused XR checks only need to run once.');
+    await page.route('**/textures/stars/**', route => route.abort());
+    await page.goto('/?emulate-vr');
+    await page.waitForFunction(() => window.app?._experienceStarted, null, { timeout: 60_000 });
+
+    const result = await page.evaluate(async () => {
+      const outcome = await window.app.setStarMap(true);
+      const module = window.app.solarSystemModule;
+      return {
+        outcome,
+        randomStars: module.starfield.visible,
+        enabled: module.starMapEnabled,
+        checked: document.getElementById('star-map-toggle').checked,
+        status: document.getElementById('star-map-status').textContent
+      };
+    });
+
+    expect(result).toMatchObject({ outcome: 'failed', randomStars: true, enabled: false, checked: false });
+    expect(result.status.length).toBeGreaterThan(0);
+  });
+});
+

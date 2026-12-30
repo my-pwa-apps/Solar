@@ -3,7 +3,7 @@
 An immersive, educational Progressive Web App for exploring our Solar System in stunning 3D with VR/AR support.
 
 ![Space Voyage](https://img.shields.io/badge/PWA-Ready-success)
-![Three.js](https://img.shields.io/badge/Three.js-v0.186.1-blue)
+![Three.js](https://img.shields.io/badge/Three.js-v0.188.0-blue)
 ![WebXR](https://img.shields.io/badge/WebXR-Supported-purple)
 
 ## Features
@@ -16,6 +16,7 @@ An immersive, educational Progressive Web App for exploring our Solar System in 
 - Comets with dynamic tails
 - Distant stars, nebulae, and galaxies
 - Constellations with accurate star positions
+- Optional real night sky: NASA's Deep Star Maps 2020, toggled in Settings or the VR menu (up to 2.3 MB, cached for offline use after first load)
 
 ### Space Missions
 - International Space Station (ISS)
@@ -232,7 +233,7 @@ an interrupted update.
 - **Left Grip:** Grab and rotate the scene
 - **Right Grip:** Drag the VR menu panel
 - **Point + Trigger:** Select objects
-- Use the menu's Controls, Navigation, and Info tabs to change settings, jump to destinations, and read object details. Long field notes have Previous/Next buttons.
+- The curved menu panel has a category sidebar, a Home page with planet shortcuts and image cards, and a toolbar for Discover, Time, Scale, Telemetry, Settings, Help, Close and Exit VR. Pointing at a button highlights it; long object notes have Previous/Next buttons.
 
 ### Mobile
 - **Touch Drag:** Rotate view
@@ -257,7 +258,7 @@ Test your PWA at [PWABuilder.com](https://www.pwabuilder.com/) with your deploye
 
 ## Technology Stack
 
-- **3D Graphics:** Three.js v0.186.1, self-hosted
+- **3D Graphics:** Three.js v0.188.0, self-hosted
 - **VR/AR:** WebXR Device API
 - **Offline Support:** Service Workers
 - **UI Framework:** Custom CSS with Fluent Design

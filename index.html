@@ -11,7 +11,7 @@
          Google documents it as a genuine per-crawler override. robots.txt is the real enforcement. -->
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
     <meta name="googlebot" content="noindex, nofollow">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-dOL5n/KHhWENpb2pTyEa+QwilaUa9MQErP3eiupCND4=' 'sha256-adZi+xjV/eJ+hGumDxaI+NjY9Q8hSZ/Ohze0vGsTAdY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; font-src 'self'; worker-src 'self' blob:">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-SM+ZNH9peq+wcVUFBNBcCwPZNObAY3j5aCMolEAzdOo=' 'sha256-adZi+xjV/eJ+hGumDxaI+NjY9Q8hSZ/Ohze0vGsTAdY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; font-src 'self'; worker-src 'self' blob:">
     <meta http-equiv="Referrer-Policy" content="no-referrer">
     <meta name="referrer" content="no-referrer">
     
@@ -19,17 +19,17 @@
     <script type="importmap">
     {
         "imports": {
-            "three": "./vendor/three@0.186.1/build/three.module.js",
-            "three/addons/": "./vendor/three@0.186.1/examples/jsm/"
+            "three": "./vendor/three@0.188.0/build/three.module.js",
+            "three/addons/": "./vendor/three@0.188.0/examples/jsm/"
         }
     }
     </script>
 
     <!-- Capture beforeinstallprompt early, before heavy module scripts load -->
-    <script src="./src/bootstrap/installPromptCapture.js?v=3.2.1"></script>
+    <script src="./src/bootstrap/installPromptCapture.js?v=3.2.4"></script>
 
     <!-- Language Detection - Must load first -->
-    <link id="pwa-manifest" rel="manifest" href="./manifest.json?v=3.2.1" crossorigin="use-credentials">
+    <link id="pwa-manifest" rel="manifest" href="./manifest.json?v=3.2.4" crossorigin="use-credentials">
     
     <!-- Primary Meta Tags -->
     <title>Space Voyage - Interactive 3D Solar System & VR Experience</title>
@@ -94,13 +94,13 @@
     <link rel="icon" type="image/png" sizes="44x44" href="./icons/windows11/Square44x44Logo.altform-unplated_targetsize-44.png">
     
     <!-- Preload critical resources -->
-    <link rel="modulepreload" href="./src/i18n.js?v=3.2.1">
-    <link rel="preload" href="./src/styles/main.css?v=3.2.1" as="style">
-    <link rel="preload" href="./src/styles/ui.css?v=3.2.1" as="style">
+    <link rel="modulepreload" href="./src/i18n.js?v=3.2.4">
+    <link rel="preload" href="./src/styles/main.css?v=3.2.4" as="style">
+    <link rel="preload" href="./src/styles/ui.css?v=3.2.4" as="style">
     
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="./src/styles/main.css?v=3.2.1">
-    <link rel="stylesheet" href="./src/styles/ui.css?v=3.2.1">
+    <link rel="stylesheet" href="./src/styles/main.css?v=3.2.4">
+    <link rel="stylesheet" href="./src/styles/ui.css?v=3.2.4">
     
 </head>
 <body>
@@ -366,7 +366,7 @@
     <div id="fps-counter" class="hidden" aria-live="polite">FPS: <span id="fps-value">60</span></div>
     
     <!-- Hover Label for 3D Objects -->
-    <div id="hover-label" role="tooltip" aria-live="polite"></div>
+    <div id="hover-label" aria-live="polite"></div>
     
     <!-- First-Time Onboarding Overlay -->
     <div id="onboarding-overlay" class="hidden" role="dialog" aria-labelledby="onboarding-title" aria-modal="true">
@@ -477,6 +477,16 @@
                 </label>
             </div>
             <div class="settings-section">
+                <span class="settings-label" data-i18n="starMapSetting">Night sky</span>
+                <p id="star-map-description" class="settings-description" data-i18n="starMapDescription">Show NASA's map of 1.7 billion catalogued stars behind the planets instead of random stars. Downloads up to 2.3 MB the first time.</p>
+                <label class="settings-toggle" for="star-map-toggle">
+                    <input type="checkbox" id="star-map-toggle" aria-describedby="star-map-description">
+                    <span class="settings-toggle-slider"></span>
+                    <span class="settings-toggle-label" data-i18n="starMapToggle">Real star map</span>
+                </label>
+                <p id="star-map-status" class="settings-description" role="status"></p>
+            </div>
+            <div class="settings-section">
                 <label for="spacecraft-model-mode" class="settings-label" data-i18n="spacecraftModelSetting">Spacecraft appearance</label>
                 <p id="spacecraft-model-description" class="settings-description" data-i18n="spacecraftModelDescription">ISS, Hubble, Voyager, Webb, Juno, Cassini, New Horizons and Pioneer. Automatic uses imported models in VR, but keeps other mobile and low-power devices procedural. Models use more memory and load on selection; failed downloads keep procedural shapes.</p>
                 <select id="spacecraft-model-mode" class="language-selector settings-language-selector" aria-describedby="spacecraft-model-description">
@@ -492,15 +502,15 @@
             </div>
             <div class="settings-section">
                 <a href="./ATTRIBUTION.md" target="_blank" rel="noopener" data-i18n="assetCredits">Asset credits and licenses</a>
-                <p class="settings-description">NASA / LRO / LROC · NASA 3D Resources · Solar System Scope (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) · three.js · WebXR Input Profiles (MIT)</p>
+                <p class="settings-description">NASA / LRO / LROC · NASA SVS · ESA/Gaia · NASA 3D Resources · NASA/JPL-Caltech · ESA/Hubble · ESO · Adam Evans · Solar System Scope (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) · three.js · WebXR Input Profiles (MIT)</p>
                 <p class="settings-description" data-i18n="artisticTextures"></p>
             </div>
         </div>
     </div>
     <!-- Main Application Script with cache buster -->
-    <script type="module" src="./src/bootstrap/startApp.js?v=3.2.1"></script>
+    <script type="module" src="./src/bootstrap/startApp.js?v=3.2.4"></script>
     
     <!-- Initialize Modules -->
-    <script type="module" src="./src/bootstrap/initManagers.js?v=3.2.1"></script>
+    <script type="module" src="./src/bootstrap/initManagers.js?v=3.2.4"></script>
 </body>
 </html>

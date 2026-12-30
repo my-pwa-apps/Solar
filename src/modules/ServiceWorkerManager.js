@@ -63,12 +63,21 @@ export class ServiceWorkerManager {
             
             this.setupUpdateListener();
             (this.registration.waiting || this.registration.active)?.postMessage({ type: 'GET_OFFLINE_STATUS' });
+            this.cacheXRAssets();
             
         } catch (error) {
             console.warn('Service Worker registration failed:', error);
             this.setOfflineStatus('offlineCacheFailed');
             navigator.serviceWorker.controller?.postMessage({ type: 'GET_OFFLINE_STATUS' });
         }
+    }
+
+    /** Keep VR controller models offline, but only on headsets. */
+    async cacheXRAssets() {
+        const supported = await navigator.xr?.isSessionSupported('immersive-vr').catch(() => false);
+        if (!supported) return;
+        const ready = await navigator.serviceWorker.ready;
+        ready.active?.postMessage({ type: 'CACHE_XR_ASSETS' });
     }
 
     setOfflineStatus(key) {

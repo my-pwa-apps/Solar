@@ -380,8 +380,9 @@ export class UIManager {
  
  if (!speedToggle || !speedPanelContent) return;
  
- // Load collapsed state from localStorage
- const isCollapsed = safeGetItem('speed_panel_collapsed') === 'true';
+ // Load collapsed state from localStorage; phones start collapsed to keep the sky visible.
+ const stored = safeGetItem('speed_panel_collapsed');
+ const isCollapsed = stored === null ? window.innerWidth <= 768 : stored === 'true';
  if (isCollapsed) {
  speedPanelContent.classList.add('collapsed');
  speedControl?.classList.add('collapsed');

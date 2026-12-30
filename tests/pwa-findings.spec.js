@@ -160,6 +160,56 @@ test('offline readiness reports optional failures and retry repairs the real cac
   assert.equal(status.at(-1).requiredMissing, 0);
 });
 
+test('VR controller models are cached only on request', async () => {
+  const worker = createServiceWorker();
+  let pending;
+  worker.handlers.get('install')({ waitUntil(promise) { pending = promise; } });
+  await pending;
+  const cached = () => [...(worker.cacheData.get(`space-voyage-v${cacheVersion}`)?.keys() ?? [])]
+    .filter(key => key.includes('xr-input-profiles/dist'));
+  assert.equal(cached().length, 0);
+  worker.handlers.get('message')({ data: { type: 'CACHE_XR_ASSETS' }, waitUntil(promise) { pending = promise; } });
+  await pending;
+  assert.equal(cached().length, 14);
+});
+
+test('headsets keep controller models across an offline update', async () => {
+  const profileList = './vendor/xr-input-profiles/dist/profiles/profilesList.json';
+  const worker = createServiceWorker({
+    cacheContents: { 'space-voyage-v0.0.1': { [profileList]: new Response('old') } },
+    addErrors: new Set([profileList])
+  });
+  let pending;
+  worker.handlers.get('install')({ waitUntil(promise) { pending = promise; } });
+  await pending;
+  const current = worker.cacheData.get(`space-voyage-v${cacheVersion}`);
+  assert.equal(await current.get(profileList).clone().text(), 'old');
+});
+
+test('the optional star map is cached only on request and survives an offline update', async () => {
+  const sky = './textures/stars/starmap_4k.webp';
+  const worker = createServiceWorker();
+  let pending;
+  const dispatch = async (type, data) => {
+    worker.handlers.get(type)({ data, waitUntil(promise) { pending = promise; } });
+    await pending;
+  };
+  await dispatch('install');
+  const current = () => worker.cacheData.get(`space-voyage-v${cacheVersion}`);
+  assert.equal(current().has(sky), false);
+  await dispatch('message', { type: 'CACHE_SKY', file: './index.html?not-sky' });
+  await dispatch('message', { type: 'CACHE_SKY', file: sky });
+  assert.equal(current().has(sky), true);
+
+  const update = createServiceWorker({
+    cacheContents: { 'space-voyage-v0.0.1': { [sky]: new Response('old sky') } },
+    addErrors: new Set([sky])
+  });
+  update.handlers.get('install')({ waitUntil(promise) { pending = promise; } });
+  await pending;
+  assert.equal(await update.cacheData.get(`space-voyage-v${cacheVersion}`).get(sky).clone().text(), 'old sky');
+});
+
 test('failed required downloads reject installation and report offline failure', async () => {
   const worker = createServiceWorker({ addErrors: new Set(['./index.html']) });
   let pending;
@@ -196,8 +246,8 @@ test('controller profile subset and spacecraft media have a local offline closur
     'models/spacecraft/cassini.glb',
     'models/spacecraft/new-horizons.glb',
     'models/spacecraft/pioneer.glb',
-    'vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
-    'vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'
+    'vendor/three@0.188.0/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
+    'vendor/three@0.188.0/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'
   ]) {
     assert.ok(precached.has(`./${asset}`), asset);
     await fs.access(path.join(repoRoot, asset));

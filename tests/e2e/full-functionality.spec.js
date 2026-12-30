@@ -179,10 +179,12 @@ test('full functionality: every navigation target and all main controls work', a
     await setSlider(page, 100);
     await expect(page.locator('#time-speed-label')).toHaveText('525960x');
 
+    const speedControl = page.locator('#speed-control');
+    const startsCollapsed = await speedControl.evaluate(panel => panel.classList.contains('collapsed'));
     await page.locator('#speed-toggle').click();
-    await expect(page.locator('#speed-control')).toHaveClass(/collapsed/);
+    await expect(speedControl).toHaveClass(startsCollapsed ? /^(?!.*collapsed)/ : /collapsed/);
     await page.locator('#speed-toggle').click();
-    await expect(page.locator('#speed-control')).not.toHaveClass(/collapsed/);
+    await expect(speedControl).toHaveClass(startsCollapsed ? /collapsed/ : /^(?!.*collapsed)/);
 
     await page.locator('#reset-view').click();
     await expect(page.locator('#canvas-container canvas')).toBeVisible();

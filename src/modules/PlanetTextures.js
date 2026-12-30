@@ -186,9 +186,13 @@ export class PlanetTextures {
 
     // ===== HYPERREALISTIC TEXTURE GENERATORS =====
 
+    _planetTier(name, size) {
+        return `./textures/planets/${name}${size > 1024 ? '' : '_1k'}.webp`;
+    }
+
     createSunTextureReal(size) {
-        // Request sun.webp - use a transparent tiny texture if it fails
-        const primary = ['./textures/planets/sun.webp'];
+        // Request the Sun map - use a transparent tiny texture if it fails
+        const primary = [this._planetTier('sun', size)];
         return this.loadPlanetTextureReal(
             'Sun',
             primary,
@@ -586,7 +590,7 @@ export class PlanetTextures {
 
     // Mercury real texture loader
     createMercuryTextureReal(size) {
-        const primary = ['./textures/planets/mercury.webp'];
+        const primary = [this._planetTier('mercury', size)];
         const pluginFallbacks = [];
         return this.loadPlanetTextureReal(
             'Mercury',
@@ -599,7 +603,7 @@ export class PlanetTextures {
 
     // Venus real texture loader
     createVenusTextureReal(size) {
-        const primary = ['./textures/planets/venus.webp'];
+        const primary = [this._planetTier('venus', size)];
         return this.loadPlanetTextureReal('Venus', primary, this.createVenusTexture, size, []);
     }
 
@@ -625,25 +629,25 @@ export class PlanetTextures {
 
     // Jupiter real texture loader
     createJupiterTextureReal(size) {
-        const primary = ['./textures/planets/jupiter.webp'];
+        const primary = [this._planetTier('jupiter', size)];
         return this.loadPlanetTextureReal('Jupiter', primary, this.createJupiterTexture, size, []);
     }
 
     // Saturn real texture loader
     createSaturnTextureReal(size) {
-        const primary = ['./textures/planets/saturn.webp'];
+        const primary = [this._planetTier('saturn', size)];
         return this.loadPlanetTextureReal('Saturn', primary, this.createSaturnTexture, size, []);
     }
 
     // Uranus real texture loader
     createUranusTextureReal(size) {
-        const primary = ['./textures/planets/uranus.webp'];
+        const primary = [this._planetTier('uranus', size)];
         return this.loadPlanetTextureReal('Uranus', primary, this.createUranusTexture, size, []);
     }
 
     // Neptune real texture loader
     createNeptuneTextureReal(size) {
-        const primary = ['./textures/planets/neptune.webp'];
+        const primary = [this._planetTier('neptune', size)];
         return this.loadPlanetTextureReal('Neptune', primary, this.createNeptuneTexture, size, []);
     }
 
@@ -652,22 +656,21 @@ export class PlanetTextures {
         const primary = [
             // Local self-hosted textures
             size > 1024 ? './textures/moons/moon_2k.webp' : './textures/moons/moon_1k.webp',
-            './textures/moons/moon_1k.webp',
-            './textures/moons/moon_threejs_1k.webp'
+            './textures/moons/moon_1k.webp'
         ];
         const pluginFallbacks = [];
         return this.loadPlanetTextureReal('Moon', primary, this.createMoonTexture, size, pluginFallbacks);
     }
 
-    // Pluto texture loader - self-hosted texture
+    // Pluto texture loader - NASA/JHUAPL/SwRI New Horizons map
     createPlutoTextureReal(size) {
-        const primary = ['./textures/dwarf-planets/pluto_2k.webp'];
+        const primary = [size > 1024 ? './textures/dwarf-planets/pluto_2k.webp' : './textures/dwarf-planets/pluto_1k.webp'];
         return this.loadPlanetTextureReal('Pluto', primary, this.createPlutoTexture, size, []);
     }
 
-    // Ceres texture loader - self-hosted texture (Dawn mission style cratered surface)
+    // Ceres texture loader - NASA Dawn global mosaic
     createCeresTextureReal(size) {
-        const primary = ['./textures/dwarf-planets/ceres_2k.webp'];
+        const primary = [size > 1024 ? './textures/dwarf-planets/ceres_2k.webp' : './textures/dwarf-planets/ceres_1k.webp'];
         // Use Mercury-style cratered texture as fallback since Ceres is rocky and heavily cratered
         return this.loadPlanetTextureReal('Ceres', primary, this.createMercuryTexture, size, []);
     }
@@ -704,15 +707,22 @@ export class PlanetTextures {
         return this.loadPlanetTextureReal('Titan', primary, this.createTitanTexture, size, []);
     }
 
+    // Cassini (Mimas, Iapetus) and Voyager (Ariel, Umbriel, Oberon) global maps.
+    createIcyMoonTextureReal(id, size) {
+        const tiered = size > 1024 && (id === 'mimas' || id === 'iapetus') ? '2k' : '1k';
+        const name = id.charAt(0).toUpperCase() + id.slice(1);
+        return this.loadPlanetTextureReal(name, [`./textures/moons/${id}_${tiered}.webp`], this.createMoonTexture, size, []);
+    }
+
     // Enceladus texture loader - Saturn's icy geologically active moon (NASA Cassini)
     createEnceladusTextureReal(size) {
-        const primary = ['./textures/moons/enceladus_2k.webp'];
+        const primary = [size > 1024 ? './textures/moons/enceladus_2k.webp' : './textures/moons/enceladus_1k.webp'];
         return this.loadPlanetTextureReal('Enceladus', primary, this.createMoonTexture, size, []);
     }
 
     // Rhea texture loader - Saturn's second-largest moon (NASA Cassini)
     createRheaTextureReal(size) {
-        const primary = ['./textures/moons/rhea_2k.webp'];
+        const primary = [size > 1024 ? './textures/moons/rhea_2k.webp' : './textures/moons/rhea_1k.webp'];
         return this.loadPlanetTextureReal('Rhea', primary, this.createMoonTexture, size, []);
     }
 
@@ -729,19 +739,19 @@ export class PlanetTextures {
 
     // Triton texture loader - Neptune's largest moon, retrograde orbit (NASA Voyager)
     createTritonTextureReal(size) {
-        const primary = ['./textures/moons/triton_2k.webp'];
+        const primary = [size > 1024 ? './textures/moons/triton_2k.webp' : './textures/moons/triton_1k.webp'];
         return this.loadPlanetTextureReal('Triton', primary, this.createMoonTexture, size, []);
     }
 
     // Titania texture loader - Uranus's largest moon (NASA Voyager)
     createTitaniaTextureReal(size) {
-        const primary = ['./textures/moons/titania_2k.webp'];
+        const primary = [size > 1024 ? './textures/moons/titania_2k.webp' : './textures/moons/titania_1k.webp'];
         return this.loadPlanetTextureReal('Titania', primary, this.createMoonTexture, size, []);
     }
 
     // Miranda texture loader - Uranus's smallest major moon with dramatic terrain (NASA Voyager)
     createMirandaTextureReal(size) {
-        const primary = ['./textures/moons/miranda_2k.webp'];
+        const primary = [size > 1024 ? './textures/moons/miranda_2k.webp' : './textures/moons/miranda_1k.webp'];
         return this.loadPlanetTextureReal('Miranda', primary, this.createMoonTexture, size, []);
     }
 

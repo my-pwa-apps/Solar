@@ -9,9 +9,9 @@ yarn.lock
 dist/
 !vendor/xr-input-profiles/dist/
 build/
-!vendor/three@0.186.1/build/
-!vendor/three@0.186.1/build/three.module.js
-!vendor/three@0.186.1/build/three.core.js
+!vendor/three@0.188.0/build/
+!vendor/three@0.188.0/build/three.module.js
+!vendor/three@0.188.0/build/three.core.js
 .cache/
 
 # IDE

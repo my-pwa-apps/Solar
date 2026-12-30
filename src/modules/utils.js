@@ -29,7 +29,7 @@ export function prefersReducedMotion() {
 }
 
 /** App version — single source of truth for SW and texture cache invalidation. */
-export const APP_VERSION = '3.2.1';
+export const APP_VERSION = '3.2.4';
 export const MAX_SIMULATION_SPEED = 525960;
 
 export const CONFIG = {
@@ -556,12 +556,10 @@ export class CoordinateUtils {
  const raRad = (ra * Math.PI) / 180;
  const decRad = (dec * Math.PI) / 180;
  
- // Spherical to Cartesian coordinates
- // We view from INSIDE the celestial sphere (like from Earth)
- // So we INVERT the coordinates to see them correctly
+ // Right ascension grows eastward, so seen from inside the sky it runs to the left.
  const x = -distance * Math.cos(decRad) * Math.cos(raRad);
  const y = distance * Math.sin(decRad);
- const z = -distance * Math.cos(decRad) * Math.sin(raRad);
+ const z = distance * Math.cos(decRad) * Math.sin(raRad);
  
  return { x, y, z };
  }

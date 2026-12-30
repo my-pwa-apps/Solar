@@ -3,7 +3,7 @@
 // Main Application Entry Point
 // ===========================
 import * as THREE from 'three';
-import './i18n.js?v=3.2.1';
+import './i18n.js?v=3.2.4';
 
 // Import all modules
 import { DEBUG, CONFIG, IS_MOBILE, APP_VERSION } from './modules/utils.js';
@@ -322,6 +322,7 @@ class App {
  this.setupMobileGestureHints();
  this.setupSoundToggle();
  this.setupSpacecraftModelSetting();
+ this.setupStarMapSetting();
  this.setupButtonSounds();
  this.syncLocalizedControlStates();
 
@@ -1675,6 +1676,12 @@ class App {
  const hasSeenHints = safeGetItem('space_voyage_gesture_hints_seen');
  
  if (!isTouchDevice || hasSeenHints) return;
+
+ // Showing them behind the tutorial would mark them seen before anyone reads them.
+ if (document.documentElement.dataset.onboarding === 'pending') {
+  window.addEventListener('onboarding-closed', () => this.setupMobileGestureHints(), { once: true });
+  return;
+ }
  
  const hints = document.getElementById('gesture-hints');
  if (!hints) return;
@@ -1760,6 +1767,39 @@ class App {
  selector.addEventListener('change', () => {
  this.solarSystemModule.setSpacecraftModelMode(selector.value);
  });
+ }
+
+ setupStarMapSetting() {
+ const toggle = document.getElementById('star-map-toggle');
+ if (!toggle) return;
+ toggle.checked = this.solarSystemModule.starMapEnabled;
+ toggle.addEventListener('change', () => this.setStarMap(toggle.checked));
+ // Report a failed startup load the same way as an interactive one.
+ if (toggle.checked) this.setStarMap(true);
+ }
+
+ // Shared by the settings dialog and the VR menu.
+ async setStarMap(enabled) {
+ const toggle = document.getElementById('star-map-toggle');
+ const status = document.getElementById('star-map-status');
+ const showStatus = key => {
+ if (!status) return;
+ if (key) status.dataset.i18n = key;
+ else delete status.dataset.i18n;
+ status.textContent = key ? t(key) : '';
+ };
+ if (toggle) toggle.checked = enabled;
+ showStatus(enabled ? 'starMapLoading' : null);
+ const result = await this.solarSystemModule.setStarMapEnabled(enabled);
+ if (result === 'failed') {
+ await this.solarSystemModule.setStarMapEnabled(false);
+ if (toggle) toggle.checked = false;
+ showStatus('starMapFailed');
+ } else {
+ showStatus(null);
+ }
+ this.sceneManager?.requestVRMenuRefresh();
+ return result;
  }
 
  setupSoundToggle() {

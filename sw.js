@@ -1,7 +1,7 @@
 // Space Voyage - Service Worker
-// Version 3.2.1
+// Version 3.2.4
 
-const CACHE_VERSION = '3.2.1';
+const CACHE_VERSION = '3.2.4';
 const CACHE_NAME = `space-voyage-v${CACHE_VERSION}`;
 const RUNTIME_CACHE = `space-voyage-runtime-v${CACHE_VERSION}`;
 const IMAGE_CACHE = `space-voyage-images-v${CACHE_VERSION}`;
@@ -42,6 +42,9 @@ const CORE_CACHE_FILES = [
   './src/modules/Timeline.js',
   './src/modules/SolarSimulation.js',
   './src/modules/SmallBodies.js',
+  './src/modules/StarMap.js',
+    './src/modules/VRMenu.js',
+    './src/modules/BeltRocks.js',
   './src/modules/solarSystemData.js',
   './src/modules/ephemeris.js',
   './src/modules/TextureCache.js',
@@ -62,51 +65,37 @@ const CORE_CACHE_FILES = [
   './manifest.pt.json',
   './browserconfig.xml',
   './favicon.ico',
-  // Self-hosted Three.js 0.186.1 core + full transitive addon closure
-  './vendor/three@0.186.1/build/three.module.js',
-  './vendor/three@0.186.1/build/three.core.js',
-  './vendor/three@0.186.1/examples/jsm/controls/OrbitControls.js',
-  './vendor/three@0.186.1/examples/jsm/libs/motion-controllers.module.js',
-  './vendor/three@0.186.1/examples/jsm/loaders/GLTFLoader.js',
-  './vendor/three@0.186.1/examples/jsm/loaders/DRACOLoader.js',
-  './vendor/three@0.186.1/examples/jsm/postprocessing/EffectComposer.js',
-  './vendor/three@0.186.1/examples/jsm/postprocessing/MaskPass.js',
-  './vendor/three@0.186.1/examples/jsm/postprocessing/OutputPass.js',
-  './vendor/three@0.186.1/examples/jsm/postprocessing/Pass.js',
-  './vendor/three@0.186.1/examples/jsm/postprocessing/RenderPass.js',
-  './vendor/three@0.186.1/examples/jsm/postprocessing/SMAAPass.js',
-  './vendor/three@0.186.1/examples/jsm/postprocessing/ShaderPass.js',
-  './vendor/three@0.186.1/examples/jsm/postprocessing/UnrealBloomPass.js',
-  './vendor/three@0.186.1/examples/jsm/shaders/CopyShader.js',
-  './vendor/three@0.186.1/examples/jsm/shaders/LuminosityHighPassShader.js',
-  './vendor/three@0.186.1/examples/jsm/shaders/OutputShader.js',
-  './vendor/three@0.186.1/examples/jsm/shaders/SMAAShader.js',
-  './vendor/three@0.186.1/examples/jsm/utils/BufferGeometryUtils.js',
-  './vendor/three@0.186.1/examples/jsm/utils/SkeletonUtils.js',
-  './vendor/three@0.186.1/examples/jsm/webxr/XRControllerModelFactory.js'
+  // Self-hosted Three.js 0.188.0 core + full transitive addon closure
+  './vendor/three@0.188.0/build/three.module.js',
+  './vendor/three@0.188.0/build/three.core.js',
+  './vendor/three@0.188.0/examples/jsm/controls/OrbitControls.js',
+  './vendor/three@0.188.0/examples/jsm/libs/motion-controllers.module.js',
+  './vendor/three@0.188.0/examples/jsm/loaders/GLTFLoader.js',
+  './vendor/three@0.188.0/examples/jsm/loaders/DRACOLoader.js',
+  './vendor/three@0.188.0/examples/jsm/postprocessing/EffectComposer.js',
+  './vendor/three@0.188.0/examples/jsm/postprocessing/MaskPass.js',
+  './vendor/three@0.188.0/examples/jsm/postprocessing/OutputPass.js',
+  './vendor/three@0.188.0/examples/jsm/postprocessing/Pass.js',
+  './vendor/three@0.188.0/examples/jsm/postprocessing/RenderPass.js',
+  './vendor/three@0.188.0/examples/jsm/postprocessing/SMAAPass.js',
+  './vendor/three@0.188.0/examples/jsm/postprocessing/ShaderPass.js',
+  './vendor/three@0.188.0/examples/jsm/postprocessing/UnrealBloomPass.js',
+  './vendor/three@0.188.0/examples/jsm/shaders/CopyShader.js',
+  './vendor/three@0.188.0/examples/jsm/shaders/LuminosityHighPassShader.js',
+  './vendor/three@0.188.0/examples/jsm/shaders/OutputShader.js',
+  './vendor/three@0.188.0/examples/jsm/shaders/SMAAShader.js',
+  './vendor/three@0.188.0/examples/jsm/utils/BufferGeometryUtils.js',
+  './vendor/three@0.188.0/examples/jsm/utils/SkeletonUtils.js',
+  './vendor/three@0.188.0/examples/jsm/webxr/XRControllerModelFactory.js'
 ];
 
 // Icons and textures — cached best-effort. A single missing or oversized asset
 // degrades one object's appearance; it must never break the whole install.
 const ASSET_CACHE_FILES = [
   './ATTRIBUTION.md',
-  './vendor/three@0.186.1/LICENSE',
+  './vendor/three@0.188.0/LICENSE',
   './vendor/xr-input-profiles/LICENSE.md',
   './vendor/xr-input-profiles/README.md',
-  './vendor/xr-input-profiles/dist/profiles/profilesList.json',
-  './vendor/xr-input-profiles/dist/profiles/generic-trigger/profile.json',
-  './vendor/xr-input-profiles/dist/profiles/generic-trigger/left.glb',
-  './vendor/xr-input-profiles/dist/profiles/generic-trigger/right.glb',
-  './vendor/xr-input-profiles/dist/profiles/generic-trigger/none.glb',
-  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/profile.json',
-  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/left.glb',
-  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/right.glb',
-  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/profile.json',
-  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/left.glb',
-  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/right.glb',
-  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/profile.json',
-  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/left.glb',
-  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/right.glb',
   './models/small-bodies/67p.glb',
   './models/small-bodies/bennu.glb',
   './models/small-bodies/deimos.glb',
@@ -123,10 +112,10 @@ const ASSET_CACHE_FILES = [
   './models/spacecraft/cassini.glb',
   './models/spacecraft/new-horizons.glb',
   './models/spacecraft/pioneer.glb',
-  './vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
-  './vendor/three@0.186.1/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js',
-  './vendor/three@0.186.1/examples/jsm/libs/draco/LICENSE',
-  './vendor/three@0.186.1/examples/jsm/libs/draco/README.md',
+  './vendor/three@0.188.0/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
+  './vendor/three@0.188.0/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js',
+  './vendor/three@0.188.0/examples/jsm/libs/draco/LICENSE',
+  './vendor/three@0.188.0/examples/jsm/libs/draco/README.md',
   './textures/planets/mars_2k.webp',
   './textures/moons/io_1k.webp',
   './textures/moons/ganymede_1k.webp',
@@ -135,6 +124,11 @@ const ASSET_CACHE_FILES = [
   './icons/windows11/Square44x44Logo.altform-unplated_targetsize-32.png',
   './icons/windows11/Square44x44Logo.altform-unplated_targetsize-48.png',
   './icons/windows11/Square44x44Logo.altform-unplated_targetsize-256.png',
+  './icons/windows11/Square44x44Logo.altform-unplated_targetsize-44.png',
+  './icons/windows11/Square44x44Logo.altform-unplated_targetsize-64.png',
+  './icons/android/android-launchericon-48-48.png',
+  './icons/apple-icon-180.png',
+  './icons/manifest-icon-256.png',
   './icons/windows11/Square44x44Logo.targetsize-16.png',
   './icons/windows11/Square44x44Logo.targetsize-24.png',
   './icons/windows11/Square44x44Logo.targetsize-32.png',
@@ -153,10 +147,16 @@ const ASSET_CACHE_FILES = [
   './textures/planets/saturn.webp',
   './textures/planets/uranus.webp',
   './textures/planets/neptune.webp',
+  './textures/planets/sun_1k.webp',
+  './textures/planets/mercury_1k.webp',
+  './textures/planets/venus_1k.webp',
+  './textures/planets/jupiter_1k.webp',
+  './textures/planets/saturn_1k.webp',
+  './textures/planets/uranus_1k.webp',
+  './textures/planets/neptune_1k.webp',
   // Moon textures
   './textures/moons/moon_2k.webp',
   './textures/moons/moon_1k.webp',
-  './textures/moons/moon_threejs_1k.webp',
   './textures/moons/io_2k.webp',
   './textures/moons/europa_2k.webp',
   './textures/moons/ganymede_2k.webp',
@@ -168,6 +168,18 @@ const ASSET_CACHE_FILES = [
   './textures/moons/titania_2k.webp',
   './textures/moons/miranda_2k.webp',
   './textures/moons/charon_2k.webp',
+  './textures/moons/enceladus_1k.webp',
+  './textures/moons/rhea_1k.webp',
+  './textures/moons/triton_1k.webp',
+  './textures/moons/titania_1k.webp',
+  './textures/moons/miranda_1k.webp',
+  './textures/moons/mimas_1k.webp',
+  './textures/moons/mimas_2k.webp',
+  './textures/moons/iapetus_1k.webp',
+  './textures/moons/iapetus_2k.webp',
+  './textures/moons/ariel_1k.webp',
+  './textures/moons/umbriel_1k.webp',
+  './textures/moons/oberon_1k.webp',
   // Mars moons - real textures
   './textures/moons/phobos_viking.webp',
   './textures/moons/phobos_normal.webp',
@@ -198,10 +210,37 @@ const ASSET_CACHE_FILES = [
   './textures/galaxies/smc_galaxy.webp',
   // Dwarf planet textures
   './textures/dwarf-planets/pluto_2k.webp',
+  './textures/dwarf-planets/pluto_1k.webp',
   './textures/dwarf-planets/ceres_2k.webp',
+  './textures/dwarf-planets/ceres_1k.webp',
   './textures/dwarf-planets/haumea_2k.webp',
   './textures/dwarf-planets/makemake_2k.webp',
   './textures/dwarf-planets/eris_2k.webp'
+];
+
+// VR controller models are large and only usable in immersive VR, so pages
+// request them after confirming headset support.
+const XR_CACHE_FILES = [
+  './vendor/xr-input-profiles/dist/profiles/profilesList.json',
+  './vendor/xr-input-profiles/dist/profiles/generic-trigger/profile.json',
+  './vendor/xr-input-profiles/dist/profiles/generic-trigger/left.glb',
+  './vendor/xr-input-profiles/dist/profiles/generic-trigger/right.glb',
+  './vendor/xr-input-profiles/dist/profiles/generic-trigger/none.glb',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/profile.json',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/left.glb',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v2/right.glb',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/profile.json',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/left.glb',
+  './vendor/xr-input-profiles/dist/profiles/oculus-touch-v3/right.glb',
+  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/profile.json',
+  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/left.glb',
+  './vendor/xr-input-profiles/dist/profiles/meta-quest-touch-plus/right.glb'
+];
+
+// The optional real star map, cached only after someone turns it on.
+const SKY_CACHE_FILES = [
+  './textures/stars/starmap_4k.webp',
+  './textures/stars/starmap_2k.webp'
 ];
 
 // Full precache manifest. Everything here is served straight from cache without
@@ -211,8 +250,34 @@ const STATIC_CACHE_FILES = [...CORE_CACHE_FILES, ...ASSET_CACHE_FILES];
 // Normalised same-origin paths of everything we precache, used to skip
 // stale-while-revalidate for immutable, version-scoped assets.
 const PRECACHED_PATHS = new Set(
-  STATIC_CACHE_FILES.map((file) => new URL(file, self.location).pathname)
+  [...STATIC_CACHE_FILES, ...XR_CACHE_FILES, ...SKY_CACHE_FILES].map((file) => new URL(file, self.location).pathname)
 );
+
+async function addOrCopy(cache, previous, url) {
+  try {
+    await cache.add(url);
+  } catch (error) {
+    const stored = await previous.match(url);
+    if (!stored) throw error;
+    await cache.put(url, stored);
+  }
+}
+
+// Optional downloads (VR controller models, star map) survive updates, even if
+// the next launch is offline.
+async function carryOverOptionalAssets(cache) {
+  try {
+    for (const name of (await caches.keys()).filter(key => key !== CACHE_NAME && APP_CACHE_NAME_PATTERN.test(key))) {
+      const previous = await caches.open(name);
+      const wanted = [];
+      if (await previous.match(XR_CACHE_FILES[0])) wanted.push(...XR_CACHE_FILES);
+      for (const url of SKY_CACHE_FILES) if (await previous.match(url)) wanted.push(url);
+      await Promise.allSettled(wanted.map(url => addOrCopy(cache, previous, url)));
+    }
+  } catch (error) {
+    console.warn('[SW] Optional assets could not be carried over:', error);
+  }
+}
 
 // Install event - cache static files
 self.addEventListener('install', (event) => {
@@ -233,6 +298,7 @@ self.addEventListener('install', (event) => {
             console.warn('[SW] Optional asset could not be cached:', ASSET_CACHE_FILES[index], result.reason);
           }
         });
+        await carryOverOptionalAssets(cache);
         
         // Notify clients that a new SW is installed and waiting
         broadcastMessage({
@@ -523,6 +589,31 @@ async function trimCache(cacheName, maxItems) {
 
 // Handle messages from the client
 self.addEventListener('message', (event) => {
+  if (event.data?.type === 'CACHE_SKY' && SKY_CACHE_FILES.includes(event.data.file)) {
+    event.waitUntil((async () => {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        if (!(await cache.match(event.data.file))) await cache.add(event.data.file);
+      } catch (error) {
+        console.warn('[SW] Star map could not be cached:', error);
+      }
+    })());
+  }
+  if (event.data?.type === 'CACHE_XR_ASSETS') {
+    event.waitUntil((async () => {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        const results = await Promise.allSettled(XR_CACHE_FILES.map(async (url) => {
+          if (!(await cache.match(url))) await cache.add(url);
+        }));
+        results.forEach((result, index) => {
+          if (result.status === 'rejected') console.warn('[SW] VR asset could not be cached:', XR_CACHE_FILES[index], result.reason);
+        });
+      } catch (error) {
+        console.warn('[SW] VR asset caching failed:', error);
+      }
+    })());
+  }
   if (event.data?.type === 'GET_OFFLINE_STATUS' || event.data?.type === 'RETRY_OFFLINE_CACHE') {
     event.waitUntil((async () => {
       try {

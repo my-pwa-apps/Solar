@@ -1041,6 +1041,13 @@
 
 .settings-modal-content {
     max-width: 520px;
+    position: relative;
+}
+
+.settings-modal-content > #settings-close-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
 }
 
 .settings-section {
@@ -1256,28 +1263,29 @@ select {
     }
 
     #main-footer {
-        padding: 6px 8px;
+        left: 6px;
+        right: 6px;
+        padding: 6px 4px;
         flex-direction: row;
-        gap: 4px;
-        flex-wrap: wrap;
+        gap: 2px;
+        flex-wrap: nowrap;
         align-items: center;
         justify-content: center;
     }
     
     .footer-controls {
-        gap: 3px;
-        flex-wrap: wrap;
+        gap: 2px;
+        flex-wrap: nowrap;
         justify-content: center;
         flex: 1 1 0;
         min-width: 0;
-        width: 100%;
     }
     
+    /* Share one row: buttons narrow on small phones but keep a 44px touch height. */
     .footer-controls button {
-        padding: 6px 8px;
         font-size: 11px;
-        flex: 0 0 44px;
-        min-width: 40px;
+        flex: 1 1 0;
+        max-width: 44px;
         white-space: nowrap;
         overflow: hidden;
     }
@@ -1818,9 +1826,9 @@ select {
     }
     
     .footer-controls button {
-        min-width: 44px;
+        min-width: 0;
         min-height: 44px;
-        padding: 8px 10px;
+        padding: 8px 0;
     }
 }
 

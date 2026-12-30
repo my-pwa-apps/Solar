@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +76,10 @@ test('every three.js addon and transitive module the app imports is self-hosted 
   const cspMatch = indexHtml.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
   expect(cspMatch, 'CSP meta tag must exist').not.toBeNull();
   expect(cspMatch[1]).not.toContain('cdn.jsdelivr.net');
+
+  // The inline import map is only allowed by its hash; a path change must update it.
+  const importMap = indexHtml.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1].replaceAll('\r\n', '\n');
+  expect(cspMatch[1]).toContain(`'sha256-${createHash('sha256').update(importMap).digest('base64')}'`);
 
   // The importmap must point to self-hosted vendor/three@<version>/ paths.
   const importmapVersions = new Set(

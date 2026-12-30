@@ -294,10 +294,8 @@ test('focus selects the correct follow mode without moving the XR camera', async
     solar.focusOnObject(targets[0], sm.camera, sm.controls);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const moonPos = targets[0].getWorldPosition(new THREE.Vector3());
-    const earthPos = solar.planets.earth.getWorldPosition(new THREE.Vector3());
-    const radial = moonPos.clone().sub(earthPos).normalize();
     const moonOffset = sm.camera.position.clone().sub(moonPos).normalize();
-    const moonOutward = radial.dot(moonOffset);
+    const moonLit = moonPos.clone().negate().normalize().dot(moonOffset);
     const cameraBefore = sm.camera.position.clone();
     sm.renderer.xr.isPresenting = true;
     solar.focusOnObject(solar.planets.saturn, sm.camera, sm.controls);
@@ -305,10 +303,11 @@ test('focus selects the correct follow mode without moving the XR camera', async
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const xrCameraError = sm.camera.position.distanceTo(cameraBefore);
     sm.renderer.xr.isPresenting = false;
-    return { modes, moonOutward, xrCameraError };
+    return { modes, moonLit, xrCameraError };
   });
   expect(result.modes).toEqual([[true, true], [true, true], [true, false], [true, false]]);
-  expect(result.moonOutward).toBeGreaterThan(0.9);
+  // The fly-in approaches from the Sun-facing side (within about 45 degrees).
+  expect(result.moonLit).toBeGreaterThan(0.7);
   expect(result.xrCameraError).toBeLessThan(1e-6);
 });
 
@@ -1222,8 +1221,19 @@ test('keeps belts outside the inner planets when restoring and repeating scale m
       }
     }
     const restored = snapshot().flat(2);
+    app.applyScaleMode('scientific', { persist: false });
+    const matrix = new (solar.asteroidBelt.children[0].matrix.constructor)();
+    const rockError = Math.max(...[solar.asteroidBelt, solar.kuiperBelt].flatMap(group =>
+      group.children.map(cloud => {
+        const rock = cloud.children[0];
+        rock.getMatrixAt(0, matrix);
+        const positions = cloud.geometry.attributes.position;
+        return Math.hypot(matrix.elements[12] - positions.getX(0), matrix.elements[13] - positions.getY(0),
+          matrix.elements[14] - positions.getZ(0));
+      })));
+    app.applyScaleMode('educational', { persist: false });
     return {
-      educationalInner, repeatError,
+      educationalInner, repeatError, rockError,
       roundTripError: Math.max(...restored.map((value, i) => Math.abs(value - original[i]))),
       marsDistance: solar.planets.mars.userData.distance,
       jupiterDistance: solar.planets.jupiter.userData.distance
@@ -1234,6 +1244,7 @@ test('keeps belts outside the inner planets when restoring and repeating scale m
   expect(result.educationalInner).toBeLessThan(result.jupiterDistance);
   expect(result.repeatError).toBe(0);
   expect(result.roundTripError).toBeLessThan(0.002);
+  expect(result.rockError).toBeLessThan(0.002);
 });
 
 test('keeps moon positions, tidal locking and orbit traces independent of planetary spin', async ({ page }) => {
@@ -1345,7 +1356,7 @@ test('loads device-budgeted Earth, Mars and moon textures', async ({ page }) => 
   const expected = await page.evaluate(async () => {
     const { CONFIG } = await import('/src/modules/utils.js');
     const high = CONFIG.QUALITY.textureSize > 1024;
-    return { earth: high ? 2048 : 1000, mars: high ? 2048 : 1000, moon: high ? 2048 : 1024, io: high ? 2048 : 1024, ganymede: high ? 2048 : 1024 };
+    return { earth: high ? 2048 : 1024, mars: high ? 2048 : 1024, moon: high ? 2048 : 1024, io: high ? 2048 : 1024, ganymede: high ? 2048 : 1024 };
   });
   await expect.poll(() => page.evaluate(() => {
     const solar = window.app.solarSystemModule;
@@ -1354,6 +1365,37 @@ test('loads device-budgeted Earth, Mars and moon textures', async ({ page }) => 
       return [id, object.material.map.image.width];
     }));
   })).toEqual(expected);
+  // Regression: "titania" once matched the Titan branch and stayed a blank placeholder.
+  await expect.poll(() => page.evaluate(() => {
+    const { titan, titania, oberon } = window.app.solarSystemModule.moons;
+    const [a, b, c] = [titan, titania, oberon].map(moon => moon.material.map?.image);
+    return b?.width > 2 && c?.width > 2 && a?.src !== b?.src;
+  })).toBe(true);
+});
+
+test('re-translates comets and distances after a live language change', async ({ page }) => {
+  await openApp(page);
+  const result = await page.evaluate(async () => {
+    const solar = window.app.solarSystemModule;
+    const info = id => solar.getObjectInfo(window.app.findObjectByNavigationValue(id));
+    await window.setLanguage('nl');
+    await window.setLanguage('de');
+    const translations = (await import('/src/locales/de.js')).default;
+    return {
+      halley: info('halley'),
+      andromeda: info('andromeda-galaxy'),
+      orion: info('orion-nebula'),
+      kepler: info('kepler-452b'),
+      expected: translations
+    };
+  });
+  expect(result.halley.name).toBe(result.expected.halley);
+  expect(result.halley.description).toContain(result.expected.descHalley);
+  expect(result.andromeda.description).toBe(result.expected.descAndromeda);
+  expect(result.andromeda.distance).toBe(result.expected.distanceMillionsLy);
+  expect(result.orion.distance).toBe(result.expected.distanceThousandsLy);
+  expect(result.kepler.distance).toBe('1.400 Lichtjahre');
+  expect(result.kepler.description).toBe(result.expected.descKepler452b);
 });
 
 test.describe('optional spacecraft media', () => {
@@ -1806,8 +1848,9 @@ test('keeps mobile footer controls visible and reachable', async ({ page }) => {
       expect(button.left).toBeGreaterThanOrEqual(0);
       expect(button.right).toBeLessThanOrEqual(width);
       expect(button.bottom).toBeLessThanOrEqual(844);
-      expect(button.width).toBeGreaterThanOrEqual(44);
+      expect(button.width).toBeGreaterThanOrEqual(width >= 390 ? 36 : 28);
       expect(button.height).toBeGreaterThanOrEqual(44);
+      expect(button.top).toBe(bounds.buttons[0].top);
     }
     expect(bounds.panelBottom).toBeLessThanOrEqual(bounds.footerTop);
     await page.locator('#settings-button').click();
@@ -2049,13 +2092,13 @@ test('keeps core navigation and controls working', async ({ page }) => {
     const ssm = window.app.solarSystemModule;
     const mars = ssm.planets.mars;
     if (!mars) return { error: 'missing mars' };
-    // Create a mock controller at a known world position just in front of Mars along +Z,
-    // aiming its local -Z axis directly at Mars's center.
+    // Create a mock controller above Mars, aiming its local -Z axis straight down.
+    // Mars moons orbit in a tilted plane that never crosses this vertical ray.
     mars.updateMatrixWorld(true);
     const mockCtrl = mars.clone(false);
     mockCtrl.userData = {};
-    mockCtrl.position.set(mars.position.x, mars.position.y, mars.position.z + 5);
-    mockCtrl.quaternion.identity();
+    mockCtrl.position.set(mars.position.x, mars.position.y + 5, mars.position.z);
+    mockCtrl.rotation.set(-Math.PI / 2, 0, 0);
     mockCtrl.scale.set(1, 1, 1);
     mockCtrl.updateMatrixWorld(true);
     sm.onSelectStart(mockCtrl, 0);

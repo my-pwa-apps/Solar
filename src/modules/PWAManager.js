@@ -156,6 +156,12 @@ export class PWAManager {
      * Picks up early-captured event from index.html and listens for future events.
      */
     setupInstallPrompt() {
+        // A first-run tutorial must not be covered by the install prompt.
+        if (!safeGetItem('space_voyage_onboarding_complete') && document.getElementById('onboarding-overlay')
+            && document.documentElement.dataset.onboarding !== 'done') {
+            document.documentElement.dataset.onboarding = 'pending';
+        }
+
         // Check if beforeinstallprompt was captured by the early inline script
         // (fires before module scripts finish loading, especially on slow connections)
         if (window.__deferredInstallPrompt) {
@@ -196,6 +202,8 @@ export class PWAManager {
      * Show install prompt UI
      */
     showInstallPrompt() {
+        if (this._deferUntilOnboarded()) return;
+
         // For iOS display instructions
         if (this.platform.isIOS) {
             this.showIOSInstructions();
@@ -238,11 +246,23 @@ export class PWAManager {
         }, { once: true });
     }
 
+    _deferUntilOnboarded() {
+        if (document.documentElement.dataset.onboarding !== 'pending') return false;
+        if (!this._awaitingOnboarding) {
+            this._awaitingOnboarding = true;
+            window.addEventListener('onboarding-closed', () => {
+                this._awaitingOnboarding = false;
+                this.scheduleInstallPrompt();
+            }, { once: true });
+        }
+        return true;
+    }
+
     /**
      * Show iOS-specific instructions
      */
     showIOSInstructions() {
-        if (this.installPromptShown || this.isPWA()) return;
+        if (this.installPromptShown || this.isPWA() || this._deferUntilOnboarded()) return;
         
         this.installPromptShown = true;
         const promptElement = this.setInstallPromptVisibility(true);

@@ -11,7 +11,7 @@ No bundler or application build step is required.
 
 ### 1. Pure ES6 Modules (No Build Step)
 - **No bundlers:** Direct ES6 module imports, runs natively in browsers
-- **ImportMap:** `index.html` maps Three.js to the self-hosted files under `vendor/three@0.186.1/`
+- **ImportMap:** `index.html` maps Three.js to the self-hosted files under `vendor/three@0.188.0/`
 - **Module structure:** Managers may export a singleton or a class instantiated by `App`; follow the module's existing pattern.
 - Cache busting via URL version params on static imports
 
@@ -62,7 +62,7 @@ this.dolly.rotation.y = Math.atan2(dx, dz); // face target
 Navigation calls `teleportVRToObject(object)`, which applies per-type distance rules (moon, spacecraft, dwarf planet, constellation, etc.) and sets `dolly.position` + `dolly.rotation.y`.
 
 ### VR UI Panel
-`vrUIPanel` is a `THREE.Mesh(PlaneGeometry, MeshBasicMaterial{DoubleSide})` child of `dolly`, driven by a 1400×1000 Canvas 2D texture. Pages: `'controls'`, `'navigate'`, `'info'`.
+`vrUIPanel` is a curved `THREE.Mesh(PlaneGeometry, MeshBasicMaterial{DoubleSide})` child of `dolly`, driven by a 1400×1000 Canvas 2D texture. `VRMenu.js` draws it (sidebar, main page, toolbar); `SceneManager` owns state and actions. Pages: `'home'`, `'navigate'`, `'info'`, `'time'`, `'controls'` (settings), `'help'`.
 
 Key methods in `SceneManager`:
 - `_positionMenuAtEyeLevel()` — reads `camera.position.y` + HMD forward direction; no hardcoded y-offset

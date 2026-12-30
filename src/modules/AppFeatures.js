@@ -14,6 +14,21 @@ export function setupOnboarding(uiManager) {
     const hasSeenOnboarding = safeGetItem('space_voyage_onboarding_complete');
 
     if (!hasSeenOnboarding) {
+        // Install prompts and gesture hints wait until the tutorial is closed.
+        document.documentElement.dataset.onboarding = 'pending';
+
+        // Touch devices get gestures instead of mouse instructions.
+        if (window.matchMedia?.('(pointer: coarse)').matches) {
+            const step = overlay.querySelector('.onboarding-step[data-step="1"]');
+            const text = step?.querySelector('[data-i18n="onboardingNavDesc"]');
+            if (text) {
+                text.dataset.i18n = 'onboardingNavDescTouch';
+                text.textContent = window.t?.('onboardingNavDescTouch') || text.textContent;
+                const icon = step.querySelector('.step-icon');
+                if (icon) icon.textContent = '👆';
+            }
+        }
+
         // Show onboarding after a brief delay
         setTimeout(() => {
             overlay.classList.remove('hidden');
@@ -55,6 +70,8 @@ export function setupOnboarding(uiManager) {
             uiManager._releaseFocusTrap(overlay);
         }
         safeSetItem('space_voyage_onboarding_complete', 'true');
+        document.documentElement.dataset.onboarding = 'done';
+        window.dispatchEvent(new Event('onboarding-closed'));
     };
 
     nextBtn?.addEventListener('click', () => {

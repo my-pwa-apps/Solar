@@ -1070,8 +1070,9 @@ export class PlanetFactory {
         // Use id (language-independent) for moon identification
         let moonMaterial;
         const moonId = (config.id || config.name).toLowerCase();
+        const tierSize = Math.min(CONFIG.QUALITY.textureSize, 2048);
 
-        if (moonId.includes('moon') && !moonId.includes('ganymede') && !moonId.includes('callisto')) {
+        if (moonId === 'moon') {
             // Earth's Moon: REAL NASA LRO texture — no procedural normal/bump maps needed
             const moonTexture = this.textures.createMoonTextureReal(
                 Math.min(CONFIG.QUALITY.textureSize, 2048)
@@ -1097,7 +1098,7 @@ export class PlanetFactory {
                 metalness: 0,
                 emissive: 0x101010
             });
-        } else if (moonId.includes('io')) {
+        } else if (moonId === 'io') {
             // Io: NASA Galileo photorealistic volcanic surface - most volcanically active body
             const ioTexture = this.textures.createIoTextureReal(Math.min(CONFIG.QUALITY.textureSize, 2048));
             moonMaterial = MaterialFactory.createStandardMaterial({
@@ -1109,7 +1110,7 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Io photorealistic texture (2048)`);
-        } else if (moonId.includes('europa')) {
+        } else if (moonId === 'europa') {
             // Europa: NASA Galileo icy surface - smooth ice with reddish-brown cracks
             const europaTexture = this.textures.createEuropaTextureReal(2048);
             moonMaterial = MaterialFactory.createStandardMaterial({
@@ -1121,7 +1122,7 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Europa photorealistic texture (2048)`);
-        } else if (moonId.includes('ganymede')) {
+        } else if (moonId === 'ganymede') {
             // Ganymede: Largest moon in solar system, mix of old dark terrain and bright grooved terrain
             const ganymedeTexture = this.textures.createGanymedeTextureReal(
                 Math.min(CONFIG.QUALITY.textureSize, 2048)
@@ -1133,7 +1134,7 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Ganymede photorealistic texture (2048)`);
-        } else if (moonId.includes('callisto')) {
+        } else if (moonId === 'callisto') {
             // Callisto: Ancient, heavily cratered surface - oldest terrain in solar system
             const callistoTexture = this.textures.createCallistoTextureReal(2048);
             moonMaterial = MaterialFactory.createStandardMaterial({
@@ -1143,7 +1144,7 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Callisto photorealistic texture (2048)`);
-        } else if (moonId.includes('titan')) {
+        } else if (moonId === 'titan') {
             // Titan: Saturn's largest moon with thick orange atmosphere (Cassini-Huygens)
             const titanTexture = this.textures.createTitanTextureReal(2048);
             moonMaterial = MaterialFactory.createStandardMaterial({
@@ -1155,9 +1156,9 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Titan photorealistic texture (2048)`);
-        } else if (moonId.includes('enceladus')) {
+        } else if (moonId === 'enceladus') {
             // Enceladus: Bright icy moon with active geysers at south pole
-            const enceladusTexture = this.textures.createEnceladusTextureReal(2048);
+            const enceladusTexture = this.textures.createEnceladusTextureReal(tierSize);
             moonMaterial = MaterialFactory.createStandardMaterial({
                 map: enceladusTexture,
                 roughness: 0.7, // Icy but not mirror-smooth
@@ -1167,9 +1168,9 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Enceladus photorealistic texture (2048)`);
-        } else if (moonId.includes('rhea')) {
+        } else if (moonId === 'rhea') {
             // Rhea: Saturn's second-largest moon - heavily cratered icy surface (NASA Cassini)
-            const rheaTexture = this.textures.createRheaTextureReal(2048);
+            const rheaTexture = this.textures.createRheaTextureReal(tierSize);
             moonMaterial = MaterialFactory.createStandardMaterial({
                 map: rheaTexture,
                 roughness: 0.85,
@@ -1179,9 +1180,9 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Rhea photorealistic texture (2048)`);
-        } else if (moonId.includes('triton')) {
+        } else if (moonId === 'triton') {
             // Triton: Neptune's captured moon - pinkish nitrogen ice, cryovolcanism (NASA Voyager)
-            const tritonTexture = this.textures.createTritonTextureReal(2048);
+            const tritonTexture = this.textures.createTritonTextureReal(tierSize);
             moonMaterial = MaterialFactory.createStandardMaterial({
                 map: tritonTexture,
                 roughness: 0.35,
@@ -1191,9 +1192,9 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Triton photorealistic texture (2048)`);
-        } else if (moonId.includes('titania')) {
+        } else if (moonId === 'titania') {
             // Titania: Uranus's largest moon - cratered surface with canyons (NASA Voyager)
-            const titaniaTexture = this.textures.createTitaniaTextureReal(2048);
+            const titaniaTexture = this.textures.createTitaniaTextureReal(tierSize);
             moonMaterial = MaterialFactory.createStandardMaterial({
                 map: titaniaTexture,
                 roughness: 0.88,
@@ -1201,9 +1202,9 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Titania photorealistic texture (2048)`);
-        } else if (moonId.includes('miranda')) {
+        } else if (moonId === 'miranda') {
             // Miranda: Uranus's smallest major moon - dramatic geological features (NASA Voyager)
-            const mirandaTexture = this.textures.createMirandaTextureReal(2048);
+            const mirandaTexture = this.textures.createMirandaTextureReal(tierSize);
             moonMaterial = MaterialFactory.createStandardMaterial({
                 map: mirandaTexture,
                 roughness: 0.9,
@@ -1211,7 +1212,7 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Miranda photorealistic texture (2048)`);
-        } else if (moonId.includes('charon')) {
+        } else if (moonId === 'charon') {
             // Charon: Pluto's largest moon - dark reddish north pole (NASA New Horizons)
             const charonTexture = this.textures.createCharonTextureReal(2048);
             moonMaterial = MaterialFactory.createStandardMaterial({
@@ -1221,6 +1222,12 @@ export class PlanetFactory {
             });
             if (DEBUG && DEBUG.enabled)
                 console.log(`[Moon Texture] Loading Charon photorealistic texture (2048)`);
+        } else if (['mimas', 'iapetus', 'ariel', 'umbriel', 'oberon'].includes(moonId)) {
+            moonMaterial = MaterialFactory.createStandardMaterial({
+                map: this.textures.createIcyMoonTextureReal(moonId, tierSize),
+                roughness: 0.9,
+                metalness: 0.02
+            });
         } else {
             // Default moon material
             moonMaterial = MaterialFactory.createColoredMaterial(config.color, {

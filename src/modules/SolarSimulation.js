@@ -977,6 +977,9 @@ export class SolarSimulation {
                     ? 0
                     : Math.min((camDist - solarFadeStart) / (solarFadeEnd - solarFadeStart), 1);
             const solarFadeOut = 1 - solarFadeT;
+            this.system.starMap?.update(solarFadeOut);
+            // AR clears the background, which hides the map; keep the random stars there.
+            if (this.system.starMap?.mesh) this.system._setRandomStarsVisible(this.system._scene.background === null);
             const galaxyT =
                 camDist < galaxyFadeStart
                     ? 0
